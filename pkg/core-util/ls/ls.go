@@ -5,17 +5,21 @@
 package ls
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
+	"io/fs"
 	"io/ioutil"
 	"os"
 	"path/filepath"
-	"sort"
-	"syscall"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xtext"
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -27,19 +31,46 @@ usage: {{.Name}} [flags] [<file(s)>]
 var (
 	Ls_1,
 	Ls_C,
-	Ls_l bool
+	Ls_a,
+	Ls_l,
+	Ls_r,
+	Ls_t bool
 )
 
+var Ls_color = "auto"
+
 var LsFlags = xflag.Labels{
-	{"1", "List one entry per line.", &Ls_1},
-	{"C", "Force multi-column output." +
-		" (default for terminal output)", &Ls_C},
-	{"l", "Long listing format", &Ls_l},
+	{"1", `
+List one entry per line.1`[1:], &Ls_1},
+	{"C", `
+Force multi-column output. (default for terminal output)`[1:], &Ls_C},
+	{"a", `
+Include directory entries whose names begin with a dot (‘.’).`[1:], &Ls_a},
+	{"color", "Color names {auto, always, never}.", &Ls_color},
+	{"l", `
+Long listing format.`[1:], &Ls_l},
+	{"r", `
+Reverse the order of the sort.`[1:], &Ls_r},
+	{"t", `
+Sort by descending time modified (most recently modified first).`[1:], &Ls_t},
 }
 
 var pgsz xtext.PageSize
 
+type PathInfo struct {
+	path string
+	fs.FileInfo
+}
+
+func (pi *PathInfo) String() string {
+	return pi.Name()
+}
+
 func Ls(ctx context.Context, args []string) error {
+	var ls func([]*PathInfo) error = ls1
+	var lsSort func(a, b *PathInfo) int = lsSortByName
+	var fpis, dpis []*PathInfo
+
 	xflag.TemplateUsage(LsUsage)
 	err := LsFlags.Define()
 	if err != nil {
@@ -50,8 +81,7 @@ func Ls(ctx context.Context, args []string) error {
 
 	args = flag.Args()
 
-	var ls func([]string) error
-	var fns, dns []string
+	isTerminal := term.IsTerminal(int(os.Stdout.Fd()))
 
 	switch {
 	case Ls_1:
@@ -61,21 +91,38 @@ func Ls(ctx context.Context, args []string) error {
 	case Ls_C:
 		ls = lsC
 	default:
-		if term.IsTerminal(int(os.Stdout.Fd())) {
+		if isTerminal {
 			ls = lsC
 		} else {
 			ls = ls1
 		}
 	}
 
+	if Ls_color == "never" || !isTerminal {
+		NoColor()
+	}
+
+	if Ls_t {
+		if Ls_r {
+			lsSort = lsReverseSortByTimeModified
+		} else {
+			lsSort = lsSortByTimeModified
+		}
+	} else if Ls_r {
+		lsSort = lsReverseSortByName
+	}
+
 	pgsz = xtext.GetPageSize(os.Stdout)
 
 	if len(args) == 0 {
-		_, err := os.Stat(".")
+		doti, err := os.Stat(".")
 		if err != nil {
 			return err
 		}
-		dns = append(dns, ".")
+		dpis = append(dpis, &PathInfo{
+			FileInfo: doti,
+			path:     ".",
+		})
 	} else {
 		for _, pat := range args {
 			globs, err := filepath.Glob(pat)
@@ -83,116 +130,195 @@ func Ls(ctx context.Context, args []string) error {
 				return err
 			}
 			if len(globs) == 0 {
-				return fmt.Errorf("%s: %v", pat,
-					syscall.ENOENT)
+				return fmt.Errorf("%s: %v", pat, unix.ENOENT)
 			}
-			for _, name := range globs {
-				fi, err := os.Stat(name)
-				if err == nil {
-					if fi.IsDir() {
-						dns = append(dns, name)
-					} else {
-						fns = append(fns, name)
-					}
+			for _, path := range globs {
+				fi, err := os.Stat(path)
+				if err != nil {
+					return fmt.Errorf("%s: %v", path, err)
+				}
+				pi := &PathInfo{
+					FileInfo: fi,
+					path:     path,
+				}
+				if fi.IsDir() {
+					dpis = append(dpis, pi)
 				} else {
-					return fmt.Errorf("%s: %v", name, err)
+					fpis = append(fpis, pi)
 				}
 			}
 		}
 	}
-	if len(fns) > 0 {
-		err = ls(fns)
-		if len(dns) > 0 {
+	if len(fpis) > 0 {
+		if !Ls_a {
+			fpis = lsNoDotFiles(fpis)
+		}
+		slices.SortFunc(fpis, lsSort)
+		err = ls(fpis)
+		if len(dpis) > 0 {
 			fmt.Println()
 		}
 	}
-	shouldPrintDirName := len(dns) > 1 || len(fns) > 0
-	for i, dn := range dns {
+	shouldPrintDirName := len(dpis) > 1 || len(fpis) > 0
+	for i, pi := range dpis {
+		var fis []fs.FileInfo
 		if shouldPrintDirName {
 			if i > 0 {
 				fmt.Println()
 			}
-			fmt.Print(dn, ":\n")
+			fmt.Print(pi.path, ":\n")
 		}
-		fns = fns[:0]
-		fis, err := ioutil.ReadDir(dn)
-		if err != nil {
-			return err
+		fpis = fpis[:0]
+		if fis, err = ioutil.ReadDir(pi.path); err != nil {
+			break
 		}
 		for _, fi := range fis {
-			fns = append(fns, filepath.Join(dn, fi.Name()))
+			fpis = append(fpis, &PathInfo{
+				FileInfo: fi,
+				path:     filepath.Join(pi.path, fi.Name()),
+			})
 		}
-		err = ls(fns)
+		if !Ls_a {
+			fpis = lsNoDotFiles(fpis)
+		}
+		slices.SortFunc(fpis, lsSort)
+		if err = ls(fpis); err != nil {
+			break
+		}
 	}
 	return err
 }
 
 // List one file per line.
-func ls1(names []string) error {
-	for _, name := range names {
-		fmt.Println(filepath.Base(name))
-	}
-	return nil
-}
-
-// Long format.
-func lsl(names []string) error {
-	for _, name := range names {
-		fi, err := os.Lstat(name)
-		if err != nil {
-			return err
-		}
-		st := fi.Sys().(*syscall.Stat_t)
-		switch st.Mode & syscall.S_IFMT {
-		case syscall.S_IFBLK, syscall.S_IFCHR:
-			maj := uint64(st.Rdev / 256)
-			min := uint64(st.Rdev % 256)
-			fmt.Printf("%12s %2d %4d %4d %4d, %4d %s %s\n",
-				fi.Mode().String(),
-				st.Nlink,
-				st.Uid,
-				st.Gid,
-				maj,
-				min,
-				fi.ModTime().Format("Jan 02 15:04"),
-				fi.Name())
-		case syscall.S_IFLNK:
-			lnk, err := os.Readlink(name)
-			fmt.Printf("%12s %2d %4d %4d %10d %s %s -> %s",
-				fi.Mode().String(),
-				st.Nlink,
-				st.Uid,
-				st.Gid,
-				fi.Size(),
-				fi.ModTime().Format("Jan 02 15:04"),
-				fi.Name(),
-				lnk)
-			if err == nil {
-				fmt.Printf("\n")
-			} else {
-				fmt.Printf("%s: %s\n", name, err)
-			}
-		default:
-			fmt.Printf("%12s %2d %4d %4d %10d %s %s\n",
-				fi.Mode().String(),
-				st.Nlink,
-				st.Uid,
-				st.Gid,
-				fi.Size(),
-				fi.ModTime().Format("Jan 02 15:04"),
-				fi.Name())
-		}
+func ls1(pis []*PathInfo) error {
+	for _, pi := range pis {
+		fmt.Print(pi.Color(), pi, Color[Restore])
+		fmt.Println()
 	}
 	return nil
 }
 
 // Arrange file names in tabular form with names longer than 24 runes printed
 // first on separate lines.
-func lsC(names []string) error {
-	for i, name := range names {
-		names[i] = filepath.Base(name)
+func lsC(pis []*PathInfo) error {
+	w, tbl := xtext.Tabulate(&pgsz, pis)
+	for _, line := range tbl {
+		for _, pi := range line {
+			if pi == nil {
+				continue
+			}
+			fmt.Print(pi.Color())
+			s := pi.Name()
+			if uint(len(s)) < w {
+				fmt.Printf("%-*s", w, s)
+			} else {
+				fmt.Print(s)
+			}
+			fmt.Print(Color[Restore])
+		}
+		fmt.Println()
 	}
-	sort.Strings(names)
-	_, err := fmt.Print(xtext.TopDownLeftRight{pgsz, names})
-	return err
+	return nil
+}
+
+// Long format.
+func lsl(pis []*PathInfo) error {
+	var wUserName, wGroupName int
+	var maxNHardLinks, maxSize uint
+	var wMode int
+	for _, pi := range pis {
+		if n := len(pi.Mode().String()); n > wMode {
+			wMode = n
+		}
+		if n := len(pi.UserName()); n > wUserName {
+			wUserName = n
+		}
+		if n := len(pi.GroupName()); n > wGroupName {
+			wGroupName = n
+		}
+		if n := pi.NHardLinks(); n > maxNHardLinks {
+			maxNHardLinks = n
+		}
+		if n := uint(pi.Size()); n > maxSize {
+			maxSize = n
+		}
+	}
+	numberWidth := func(n uint) int {
+		w := 1
+		for i := uint(10); w < 19; w, i = w+1, i*10 {
+			if n < i {
+				break
+			}
+		}
+		return w
+	}
+	wNHardLinks := numberWidth(maxNHardLinks)
+	wSize := numberWidth(maxSize)
+	aYearAgo := time.Now().AddDate(-1, 0, 0)
+	for _, pi := range pis {
+		var ts string
+		mt := pi.ModTime()
+		if mt.Before(aYearAgo) {
+			ts = mt.Format("Jan 02  2006")
+		} else {
+			ts = mt.Format("Jan 02 15:04")
+		}
+		fmt.Printf("%*s ", wMode, pi.Mode())
+		fmt.Printf("%*d ", wNHardLinks, pi.NHardLinks())
+		fmt.Printf("%-*.*s ", wUserName, wUserName, pi.UserName())
+		fmt.Printf("%-*.*s ", wGroupName, wGroupName, pi.GroupName())
+		switch {
+		case pi.IsBlockDevice() || pi.IsCharDevice():
+			fmt.Printf("%4d, %4d ", pi.Major(), pi.Minor())
+			fmt.Print(ts, " ")
+			fmt.Print(pi.Color(), pi, Color[Restore])
+		case pi.IsSymLink():
+			fmt.Printf("%*d ", wSize, pi.Size())
+			fmt.Print(ts, " ")
+			fmt.Print(pi.Color(), pi, Color[Restore], " -> ")
+			lnk, err := os.Readlink(pi.path)
+			if err == nil {
+				fmt.Print(lnk)
+			} else {
+				fmt.Println(err)
+			}
+		default:
+			fmt.Printf("%*d ", wSize, pi.Size())
+			fmt.Print(ts, " ")
+			fmt.Print(pi.Color(), pi, Color[Restore])
+		}
+		fmt.Println()
+	}
+	return nil
+}
+
+func lsNoDotFiles(pis []*PathInfo) []*PathInfo {
+	for i := 0; i < len(pis); {
+		if strings.HasPrefix(pis[i].Name(), ".") {
+			pis = slices.Delete(pis, i, i+1)
+		} else {
+			i += 1
+		}
+	}
+	return pis
+}
+
+func lsReverseSortByName(a, b *PathInfo) int {
+	al := strings.ToLower(a.Name())
+	bl := strings.ToLower(b.Name())
+	return cmp.Compare(bl, al)
+}
+
+func lsReverseSortByTimeModified(a, b *PathInfo) int {
+	return cmp.Compare(a.ModTime().UnixNano(), b.ModTime().UnixNano())
+}
+
+func lsSortByName(a, b *PathInfo) int {
+	al := strings.ToLower(a.Name())
+	bl := strings.ToLower(b.Name())
+	return cmp.Compare(al, bl)
+}
+
+func lsSortByTimeModified(a, b *PathInfo) int {
+	return cmp.Compare(b.ModTime().UnixNano(), a.ModTime().UnixNano())
 }

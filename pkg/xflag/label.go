@@ -106,21 +106,21 @@ func (lbl *Label) DefineIn(fs *flag.FlagSet) error {
 	case encoding.TextUnmarshaler:
 		v := reflect.ValueOf(t)
 		if k := v.Kind(); k != reflect.Ptr {
-			err = fmt.Errorf("(%v)%s: %w",
+			err = fmt.Errorf("%v(%s): %w",
 				k, lbl.Name, ErrUndefinable)
 		} else {
 			elem := v.Elem().Interface()
 			if tm, ok := elem.(encoding.TextMarshaler); ok {
 				fs.TextVar(t, lbl.Name, tm, lbl.Usage)
 			} else {
-				err = fmt.Errorf("*(%v)%s: %w",
+				err = fmt.Errorf("(*%v)(%s): %w",
 					k, lbl.Name, ErrUndefinable)
 			}
 		}
 	default:
 		v := reflect.ValueOf(t)
 		if k := v.Kind(); k != reflect.Ptr {
-			err = fmt.Errorf("(%v)%s %wv",
+			err = fmt.Errorf("%v(%s): %w",
 				k, lbl.Name, ErrUndefinable)
 		} else if val, ok := t.(flag.Value); ok {
 			fs.Var(val, lbl.Name, lbl.Usage)
