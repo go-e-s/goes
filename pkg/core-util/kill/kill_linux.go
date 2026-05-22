@@ -2,7 +2,7 @@ package kill
 
 import "syscall"
 
-var killSignalNamed = map[string]syscall.Signal{
+var SignalNamed = map[string]Signal{
 	"abrt":   syscall.SIGABRT,
 	"alrm":   syscall.SIGALRM,
 	"bus":    syscall.SIGBUS,

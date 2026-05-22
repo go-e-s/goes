@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -5,8 +6,10 @@
 package xflag
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"strings"
 	"text/template"
 )
@@ -31,6 +34,34 @@ func SprintDefaults(flags *flag.FlagSet) string {
 	return sb.String()
 }
 
+type UsageTextTemplate string
+
+// Silently [flag.FlagSet.Parse] args.
+// If the returned error is [flag.ErrHelp],
+// create a [text/template] with [UsageFuncs]
+// then parse and execute
+// to [flag.FlagSet.Output] with [UsageData].
+func (utt UsageTextTemplate) Parse(flags *flag.FlagSet, args []string) error {
+	w := flags.Output()
+	name := flags.Name()
+	flags.SetOutput(io.Discard)
+	flags.Usage = func() {}
+	flags.Init(name, flag.ContinueOnError)
+	err := flags.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		tmpl := strings.TrimLeft(string(utt), " \t\n")
+		tt, terr := template.New("usage").Funcs(UsageFuncs).Parse(tmpl)
+		if terr == nil {
+			terr = tt.Execute(w, UsageData(flags))
+		}
+		if terr != nil {
+			name = strings.Replace(name, " ", ":", -1)
+			fmt.Fprint(w, name, ":usage:", err, "\n")
+		}
+	}
+	return err
+}
+
 // [TemplateUsageIn] [flag.CommandLine]
 func TemplateUsage(tmpl string) {
 	TemplateUsageIn(flag.CommandLine, tmpl)
@@ -38,7 +69,7 @@ func TemplateUsage(tmpl string) {
 
 // Assign [FlagSet.Usage] to a closure that creates a new [text/template]
 // with [UsageFuncs]; parses “tmpl”; then [text/template.Template.Execute]'s
-// to [FlagSet.Output] with [UsageData].
+// to [flag.FlagSet.Output] with [UsageData].
 func TemplateUsageIn(flags *flag.FlagSet, tmpl string) {
 	flags.Usage = func() {
 		w := flags.Output()

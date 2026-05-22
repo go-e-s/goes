@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -13,72 +14,74 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
+	"sync"
 
+	"github.com/platinasystems/goes/v2/pkg/xcontext"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
 	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xtext"
 )
 
-const KillUsage = `
+var Usage xflag.UsageTextTemplate = `
 usage: {{.Name}} [flags] <pid>...
 Signal process.
 
-  -s <name>
-  -<name>
-  -<number>
-	Signal name or number. (default "` + KillDefaultSignalName + `")
+{{flags .}}`
 
-  -l	List signal names.
-`
+var Signals = sync.OnceValue(func() []string {
+	signals := make([]string, len(SignalNamed))
+	for i, s := range SortedNames() {
+		signals[i] = fmt.Sprintf("%2d) %s", SignalNamed[s], s)
+	}
+	return signals
+})
 
-var (
-	KillErrIncompletePid    = xerrors.Incomplete("pid")
-	KillErrIncompleteSignal = xerrors.Incomplete("signal")
-)
+var SortedNames = sync.OnceValue(func() []string {
+	return slices.SortedFunc(maps.Keys(SignalNamed),
+		func(i, j string) int {
+			return int(SignalNamed[i]) - int(SignalNamed[j])
+		})
+})
 
 func Kill(ctx context.Context, args []string) error {
-	var ok bool
-	sig := KillDefaultSignal
+	var (
+		sig = DefaultSignal
+		ok,
+		kill_l bool
+		kill_n = int(DefaultSignal)
+		kill_s = DefaultSignalName
+	)
 
-	xflag.TemplateUsage(KillUsage)
-	if len(args) == 0 {
-		return KillErrIncompletePid
+	flags := flag.NewFlagSet("kill", flag.ContinueOnError)
+	flags.SetOutput(xcontext.Value(ctx, &os.Stderr))
+
+	err := xflag.Labels{
+		{"l", "List signal names.", &kill_l},
+		{"n", "Signal number.", &kill_n},
+		{"s", "Signal name.", &kill_s},
+	}.DefineIn(flags)
+	if err != nil {
+		return err
 	}
-	if args[0] == "-h" {
-		flag.CommandLine.Usage()
-		return flag.ErrHelp
+	if err = Usage.Parse(flags, args); err != nil {
+		return err
+	} else {
+		args = flags.Args()
 	}
-	if args[0] == "-l" {
-		killList()
+	if kill_l {
+		pgsz := xtext.GetPageSize(os.Stdout)
+		fmt.Print(xtext.TopDownLeftRight{pgsz, Signals()})
 		return nil
 	}
-	if args[0] == "-s" {
-		if len(args) < 2 {
-			return KillErrIncompleteSignal
+	if kill_n != int(DefaultSignal) {
+		sig = Signal(kill_n)
+	} else if kill_s != DefaultSignalName {
+		if sig, ok = SignalNamed[strings.ToLower(kill_s)]; !ok {
+			return xerrors.Invalid(kill_s)
 		}
-		if sig, ok = killSignalNamed[strings.ToLower(args[1])]; !ok {
-			return xerrors.Invalid(args[1])
-		}
-		args = args[2:]
-	} else if strings.HasPrefix(args[0], "-") {
-		s := strings.TrimPrefix(args[0], "-")
-		if len(s) == 0 {
-			return KillErrIncompleteSignal
-		}
-		if unicode.IsNumber([]rune(s)[0]) {
-			u, err := strconv.ParseUint(s, 10, 32)
-			if err != nil {
-				return err
-			}
-			sig = Signal(u)
-		} else if sig, ok = killSignalNamed[strings.ToLower(s)]; !ok {
-			return xerrors.Invalid(s)
-		}
-		args = args[1:]
 	}
 	if len(args) == 0 {
-		return KillErrIncompletePid
+		return xerrors.Incomplete("pid")
 	}
 	for _, arg := range args {
 		if pid, err := strconv.ParseInt(arg, 10, 0); err != nil {
@@ -90,16 +93,4 @@ func Kill(ctx context.Context, args []string) error {
 		}
 	}
 	return nil
-}
-
-func killList() {
-	text := make([]string, len(killSignalNamed))
-	for i, s := range slices.SortedFunc(maps.Keys(killSignalNamed),
-		func(i, j string) int {
-			return int(killSignalNamed[i]) - int(killSignalNamed[j])
-		}) {
-		text[i] = fmt.Sprintf("%2d) %s", killSignalNamed[s], s)
-	}
-	pgsz := xtext.GetPageSize(os.Stdout)
-	fmt.Print(xtext.TopDownLeftRight{pgsz, text})
 }

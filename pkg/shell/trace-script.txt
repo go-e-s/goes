@@ -1,0 +1,136 @@
++test-script.sh:2> echo hello world
++test-script.sh:3> echo escaped\ space
++test-script.sh:5> echo escaped newline
++test-script.sh:7> echo continued line
++test-script.sh:9> echo alternate continuation
++test-script.sh:10> echo 'single quote'
++test-script.sh:11> echo "double quote"
++test-script.sh:12> echo compound
++test-script.sh:12> echo list
++test-script.sh:13> echo compound &&
++test-script.sh:13> echo and
++test-script.sh:14> false ||
++test-script.sh:14> echo compound or
++test-script.sh:15> msg=`echo -n back quote` echo $msg assignment
++test-script.sh:16> msg=$(echo -n command output) echo $msg assignment
++test-script.sh:17> echo braced var expansion ${USER}
++test-script.sh:18> echo expression expansion $((1 + 2))
++test-script.sh:19> echo expression $((1 + 2)):prefix
++test-script.sh:20> echo expression suffix:$((1 + 2))
++test-script.sh:21> 0<<EOF cat
++test-script.sh:22> here doc
++test-script.sh:23> EOF
++test-script.sh:24> 0<<-EOF cat
++test-script.sh:25> indented here doc
++test-script.sh:26> EOF
++test-script.sh:27> 0<<\EOF cat
++test-script.sh:28> quoted here doc ${USER}
++test-script.sh:29> EOF
++test-script.sh:30> 0<<-\EOF cat
++test-script.sh:31> indented and quoted here doc ${USER}
++test-script.sh:32> EOF
++test-script.sh:33> if true
++test-script.sh:33> then
++test-script.sh:33> echo inline if-then
++test-script.sh:33> fi
++test-script.sh:34> if true
++test-script.sh:34> then
++test-script.sh:35> echo if-then
++test-script.sh:36> fi
++test-script.sh:37> if false
++test-script.sh:37> then
++test-script.sh:38> echo not-then
++test-script.sh:39> else
++test-script.sh:40> echo if-else
++test-script.sh:41> fi
++test-script.sh:42> if false
++test-script.sh:42> then
++test-script.sh:43> echo not-then-again
++test-script.sh:44> elif true
++test-script.sh:44> then
++test-script.sh:45> echo if-elif
++test-script.sh:46> fi
++test-script.sh:47> if false
++test-script.sh:47> then
++test-script.sh:48> echo not-then-again
++test-script.sh:49> elif false
++test-script.sh:49> then
++test-script.sh:50> echo and-not-elif
++test-script.sh:51> else
++test-script.sh:52> echo if-elif-else
++test-script.sh:53> fi
++test-script.sh:54> hello ()
++test-script.sh:54> {
++test-script.sh:55> echo echo-function $@
++test-script.sh:56> }
++test-script.sh:57> hello_user ()
++test-script.sh:57> {
++test-script.sh:58> echo echo-user-function...
++test-script.sh:59> echo ${USER}
++test-script.sh:60> }
++test-script.sh:61> hello_if_true ()
++test-script.sh:61> {
++test-script.sh:62> if true
++test-script.sh:63> then
++test-script.sh:64> echo if-then function
++test-script.sh:65> fi
++test-script.sh:66> }
++test-script.sh:67> hello_if_true_then ()
++test-script.sh:67> {
++test-script.sh:68> if true
++test-script.sh:68> then
++test-script.sh:69> echo if-then-inline function
++test-script.sh:70> fi
++test-script.sh:71> }
++test-script.sh:72> for i in 1 2 3
++test-script.sh:72> do
++test-script.sh:73> echo for-in $i
++test-script.sh:74> done
++test-script.sh:75> for (( i = 1; i <= 3; i++ ))
++test-script.sh:76> do
++test-script.sh:77> echo for-expression $i
++test-script.sh:78> done
++test-script.sh:79> while false
++test-script.sh:79> do
++test-script.sh:80> echo while-false
++test-script.sh:81> done
++test-script.sh:82> until true
++test-script.sh:82> do
++test-script.sh:83> echo until-true
++test-script.sh:84> done
++test-script.sh:85> who |
++test-script.sh:85> fgrep -f <(print -l nobody root daemon)
++test-script.sh:86> diff -y =(ls) =(ls -F)
++test-script.sh:87> case $USER in
++test-script.sh:88> [jJ]?y | [kK]*)
++test-script.sh:88> echo hello $USER
++test-script.sh:88> ;;
++test-script.sh:89> [lL]*)
++test-script.sh:89> echo bon jour $USER
++test-script.sh:90> esac
++test-script.sh:91> case $USER in
++test-script.sh:92> [mM]* | [nN]*)
++test-script.sh:92> echo hello $USER
++test-script.sh:92> ;;
++test-script.sh:93> o*)
++test-script.sh:93> echo bon jour $USER
++test-script.sh:93> ;;
++test-script.sh:94> esac
++test-script.sh:95> ()
++test-script.sh:95> {
++test-script.sh:96> echo anonymous $@ function
++test-script.sh:97> } paren
++test-script.sh:98> function
++test-script.sh:98> {
++test-script.sh:99> echo anonymous $@ function
++test-script.sh:100> } brace
++test-script.sh:102> declare -i i=0
++test-script.sh:103> while (( i < 3 ))
++test-script.sh:104> do
++test-script.sh:105> echo $((i++))
++test-script.sh:106> done
++test-script.sh:107> i=0 ; while (( i < 3 )) echo $(i++)
++test-script.sh:108> i=0 ; while (( i < 3 ))
++test-script.sh:108> do
++test-script.sh:108> echo $(i++)
++test-script.sh:108> done

@@ -2,9 +2,9 @@
 
 package kill
 
-import "syscall"
+import "golang.org/x/sys/unix"
 
-const KillDefaultSignal = syscall.SIGTERM
-const KillDefaultSignalName = "term"
+const DefaultSignal = unix.SIGTERM
+const DefaultSignalName = "term"
 
-type Signal = syscall.Signal
+type Signal = unix.Signal

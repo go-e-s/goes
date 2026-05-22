@@ -1,0 +1,7 @@
+.               exec            integer         true            
+alias           exit            jobs            typeset         
+builtins        export          kill            unfunction      
+cd              false           local           unset           
+command         float           read-only       
+declare         functions       return          
+eval            global          source          

@@ -9,11 +9,14 @@ package clio
 import (
 	"fmt"
 	"io"
+	"os"
 	"sync"
 
 	"github.com/platinasystems/goes/v2/pkg/xutf8"
 	"golang.org/x/term"
 )
+
+type AutoCompleteCallback = func(string, int, rune) (string, int, bool)
 
 type CLIO struct {
 	*term.Terminal
@@ -25,17 +28,15 @@ type CLIO struct {
 	mutex sync.Mutex
 }
 
+func FileIsTerminal(file *os.File) bool {
+	return term.IsTerminal(int(file.Fd()))
+}
+
 // Returns a wrapped raw mode [term.Terminal] with the given “prompt” and
 // non-nil [term.Terminal.AutoCompleteCallback] function.
-func New(
-	tty interface {
-		io.Reader
-		io.Writer
-		Fd() uintptr
-	},
-	prompt string,
-	accb func(string, int, rune) (string, int, bool),
-) (clio *CLIO, err error) {
+func New(tty *os.File, prompt string, accb AutoCompleteCallback) (
+	clio *CLIO, err error,
+) {
 	clio = &CLIO{
 		Terminal: term.NewTerminal(tty, prompt),
 		fd:       int(tty.Fd()),
@@ -53,12 +54,14 @@ func (clio *CLIO) Close() error {
 }
 
 // Restore cooked tty (aka not-raw) before calling “f” the return to raw mode.
-func (clio *CLIO) Cook(f func()) error {
+func (clio *CLIO) Cook(f func() error) error {
 	raw, err := term.GetState(clio.fd)
 	if err == nil {
 		if err = term.Restore(clio.fd, clio.cooked); err == nil {
-			f()
-			err = term.Restore(clio.fd, raw)
+			err = f()
+			if terr := term.Restore(clio.fd, raw); err == nil {
+				err = terr
+			}
 		}
 	}
 	return err

@@ -73,6 +73,10 @@ const (
 
 var Features = make(map[string]any)
 
+func CommandLinePath() string {
+	return strings.Replace(flag.CommandLine.Name(), " ", ":", -1)
+}
+
 func Install(features ...map[string]any) {
 	xmaps.Install(Features, features...)
 }
@@ -81,41 +85,6 @@ func Install(features ...map[string]any) {
 //
 // Precedence: [os.Args][0], [filepath.Base](os.Args[0]), os.Args[1]
 func Main() {
-	var err error
-
-	defer func() {
-		if err == nil || errors.Is(err, flag.ErrHelp) {
-			return
-		}
-		ecode := 1
-		if ecer, ok := err.(interface {
-			ExitCode() int
-		}); ok {
-			ecode = ecer.ExitCode()
-		}
-		if ee, ok := err.(*exec.ExitError); ok {
-			if len(ee.Stderr) == 0 {
-				err = nil
-			} else {
-				err = errors.New(string(ee.Stderr))
-			}
-		}
-		if !xerrors.IsMarked(err) {
-			err = xerrors.Label(err, strings.
-				Replace(flag.CommandLine.Name(), " ", ":", -1))
-		}
-		if err != nil {
-			w := xutf8.NewLastRuneWrapper(os.Stderr)
-			fmt.Fprint(w, err)
-			if w.LastWrittenRune() != '\n' {
-				os.Stderr.WriteString("\n")
-			}
-		}
-		if ecode != 0 {
-			os.Exit(ecode)
-		}
-	}()
-
 	prog := filepath.Base(os.Args[0])
 	args := os.Args[1:]
 
@@ -140,7 +109,7 @@ func Main() {
 		v = Features
 	}
 
-	err = Do(ctx, None, v, args)
+	egress(Do(ctx, None, v, args))
 }
 
 func Do(
@@ -224,4 +193,45 @@ func PrintKeySet(keys []string) {
 
 func Reselect(ctx context.Context, args []string) error {
 	return ImpliedSelect(ctx, None, Features, args)
+}
+
+func egress(err error) {
+	if err == nil || errors.Is(err, flag.ErrHelp) {
+		return
+	}
+	ecode, xe := xerrors.UnwrappedExitError(err)
+	if xe != nil {
+		err = xe
+	} else if xc, ok := xerrors.UnwrappedExitCode(err); ok {
+		ecode = xc
+		err = nil
+	} else {
+		if ecer, ok := err.(interface {
+			ExitCode() int
+		}); ok {
+			ecode = ecer.ExitCode()
+		} else {
+			ecode = 1
+		}
+		if ee, ok := err.(*exec.ExitError); ok {
+			if len(ee.Stderr) == 0 {
+				err = nil
+			} else {
+				err = errors.New(string(ee.Stderr))
+			}
+		}
+	}
+	if err != nil {
+		if !xerrors.IsMarked(err) {
+			err = xerrors.Label(err, CommandLinePath())
+		}
+		w := xutf8.NewLastRuneWrapper(os.Stderr)
+		fmt.Fprint(w, err)
+		if w.LastWrittenRune() != '\n' {
+			os.Stderr.WriteString("\n")
+		}
+	}
+	if ecode != 0 {
+		os.Exit(ecode)
+	}
 }
