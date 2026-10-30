@@ -16,17 +16,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/xcontext"
+	"github.com/platinasystems/goes/v2/pkg/complete"
+	"github.com/platinasystems/goes/v2/pkg/daemons"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
+	"github.com/platinasystems/goes/v2/pkg/xmaps"
 	"github.com/platinasystems/goes/v2/pkg/xtext"
 )
-
-var Usage xflag.UsageTextTemplate = `
-usage: {{.Name}} [flags] <pid>...
-Signal process.
-
-{{flags .}}`
 
 var Signals = sync.OnceValue(func() []string {
 	signals := make([]string, len(SignalNamed))
@@ -43,46 +39,61 @@ var SortedNames = sync.OnceValue(func() []string {
 		})
 })
 
-func Kill(ctx context.Context, args []string) error {
-	var (
-		sig = DefaultSignal
-		ok,
-		kill_l bool
-		kill_n = int(DefaultSignal)
-		kill_s = DefaultSignalName
-	)
+func Feature(ctx context.Context, args []string) error {
+	var sig = DefaultSignal
+	var ok bool
+	flags := struct {
+		Daemons bool   `flag:"d" usage:"Signal related daemons."`
+		List    bool   `flag:"l" usage:"List signal names."`
+		Number  uint   `flag:"n" usage:"Signal number."`
+		Name    string `flag:"s" usage:"Signal name."`
+	}{
+		Number: uint(DefaultSignal),
+		Name:   DefaultSignalName,
+	}
 
-	flags := flag.NewFlagSet("kill", flag.ContinueOnError)
-	flags.SetOutput(xcontext.Value(ctx, &os.Stderr))
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.CompleteFlag = func(f *flag.Flag, arg string) []string {
+		switch f.Name {
+		case "s":
+			names := xmaps.Keys(SignalNamed)
+			return complete.Glossary(names, arg)
+		}
+		return nil
+	}
+	flagset.Label = "KILL"
+	err := flagset.Parse(args[1:], `
+usage: KILl [-flags] <pid>...
+Signal process.
 
-	err := xflag.Labels{
-		{"l", "List signal names.", &kill_l},
-		{"n", "Signal number.", &kill_n},
-		{"s", "Signal name.", &kill_s},
-	}.DefineIn(flags)
+`, flagset)
 	if err != nil {
 		return err
 	}
-	if err = Usage.Parse(flags, args); err != nil {
-		return err
-	} else {
-		args = flags.Args()
-	}
-	if kill_l {
+
+	if flags.List {
 		pgsz := xtext.GetPageSize(os.Stdout)
 		fmt.Print(xtext.TopDownLeftRight{pgsz, Signals()})
 		return nil
 	}
-	if kill_n != int(DefaultSignal) {
-		sig = Signal(kill_n)
-	} else if kill_s != DefaultSignalName {
-		if sig, ok = SignalNamed[strings.ToLower(kill_s)]; !ok {
-			return xerrors.Invalid(kill_s)
+	if flags.Number != uint(DefaultSignal) {
+		sig = Signal(flags.Number)
+	} else if flags.Name != DefaultSignalName {
+		if sig, ok = SignalNamed[strings.ToLower(flags.Name)]; !ok {
+			return xerrors.Invalid(flags.Name)
 		}
 	}
+	if flags.Daemons {
+		return daemons.DoAll(ctx, func(proc *os.Process) error {
+			return proc.Signal(sig)
+		})
+	}
+
 	if len(args) == 0 {
 		return xerrors.Incomplete("pid")
 	}
+
 	for _, arg := range args {
 		if pid, err := strconv.ParseInt(arg, 10, 0); err != nil {
 			return err

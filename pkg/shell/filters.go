@@ -62,7 +62,7 @@ func (pipe *Pipe) Exec(ctx context.Context) error {
 		defer pw.Close()
 		err := pipe.Left.Exec(xcontext.WithAlt(ctx, &os.Stdout, pw))
 		if err != nil {
-			ew := xcontext.Value(ctx, &os.Stderr)
+			ew := xcontext.Stderr(ctx)
 			fmt.Fprintln(ew, err)
 		}
 	})
@@ -87,7 +87,7 @@ func (pipe *Pipe) nextrun(ctx context.Context, r *os.File) (*os.File, error) {
 			ctx = xcontext.WithAlt(ctx, &os.Stdout, pw)
 			err := pipe.Left.Exec(ctx)
 			if err != nil {
-				ew := xcontext.Value(ctx, &os.Stderr)
+				ew := xcontext.Stderr(ctx)
 				fmt.Fprintln(ew, err)
 			}
 		})

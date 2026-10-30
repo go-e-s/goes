@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -17,127 +18,109 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/netif"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xslices"
 )
 
-const IfconfigUsage = `
-usage: {{.Name}} [flags]... [parameters]...
-This emulates the Unix net-tools command to configure and display network
-interface parameters.
-
-  {{.Name}} [modifiers] [filter]
-	Display parameters of matching interfaces.
-
-  {{.Name}} <ifname> <prefix> [command] [parameter]...
-	Add or delete a network prefix.
-
-  {{.Name}} <ifname> <address> <destination> [command] [parameters]
-	Add or delete a point-to-point address.
-
-  {{.Name}} <filter> [<parameter>]...
-	Configure link parameters of matching interfaces.
-
-  {{.Name}} <device|ifname> create [parameter]...
-	Create the specified network pseudo-device with given name or
-	auto-named with cloneable device prefix.
-
-  {{.Name}} <ifname> destroy
-	Destroy the named pseudo-device.
-
-  {{.Name}} -C
-	List cloneable devices.
-
-  {{.Name}} -l <filter>
-	List matching interfaces.
-
-Flags:
-
-{{flags .}}
-Filters: { -a, -d, -u, -X <pattern, <family>, <ifname> }
-
-Modifiers: { -L, -m, -r, -v }
-
-Commands:
-` + netif.AddressCommands + `
-Parameters:
-` + netif.AddressParameters + netif.ConfigParameters + netif.CreateParameters
-
-var (
-	Ifconfig_C,
-	Ifconfig_L,
-	Ifconfig_a,
-	Ifconfig_d,
-	Ifconfig_l,
-	Ifconfig_m,
-	Ifconfig_r,
-	Ifconfig_u,
-	Ifconfig_v bool
-	Ifconfig_X string
-)
-
-var IfconfigFlags = xflag.Labels{
-	{"C", "List cloneable devices.", &Ifconfig_C},
-	{"L", "Display IPv6 address lifetime as offset.", &Ifconfig_L},
-	{"X", "Pattern match interface name.", &Ifconfig_X},
-	{"a", "Display all (implied unless -d, -u, -X).", &Ifconfig_a},
-	{"d", "Only display down interfaces.", &Ifconfig_d},
-	{"l", "List available interfaces.", &Ifconfig_l},
-	{"m", "Display all supported media.", &Ifconfig_m},
-	{"r", "Display route references.", &Ifconfig_r},
-	{"u", "Only display up interfaces.", &Ifconfig_u},
-	{"v", "Verbose display.", &Ifconfig_v},
-}
-
 var inets = []string{"inet", "inet6"}
 
-func Ifconfig(ctx context.Context, complete bool, args []string) error {
+func Feature(ctx context.Context, args []string) error {
 	var pat *regexp.Regexp
-
-	xflag.TemplateUsage(IfconfigUsage)
-	err := IfconfigFlags.Define()
-	if err != nil {
-		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
-	}
 
 	nifs, err := netif.List(ctx)
 	if err != nil {
 		return err
 	}
 
-	if args = flag.Args(); complete {
-		if len(args) < 2 {
-			var s string
-			if len(args) == 1 {
-				s = args[0]
-			}
-			namecap := len(nifs) + len(netif.Cloneable)
-			names := make([]string, len(nifs), namecap)
-			for i, nif := range nifs {
-				names[i] = nif.Name
-			}
-			names = append(names, netif.Cloneable...)
-			c := xslices.Match(names, strings.HasPrefix, s)
-			sort.Strings(c)
-			for _, s = range c {
-				fmt.Println(s)
-			}
+	var flags struct {
+		ListCloneable  bool   `flag:"C" usage:"List cloneable devices."`
+		LifetimeOffset bool   `flag:"L" usage:"Display IPv6 address lifetime as offset."`
+		Pattern        string `flag:"X" usage:"Pattern match interface name."`
+		ListAll        bool   `flag:"a" usage:"Display all (implied unless -d, -u, -X)."`
+		ListDown       bool   `flag:"d" usage:"Only display down interfaces."`
+		ListAvailable  bool   `flag:"l" usage:"List available interfaces."`
+		ListMedia      bool   `flag:"m" usage:"Display all supported media."`
+		ListRouteRefs  bool   `flag:"r" usage:"Display route references."`
+		ListUp         bool   `flag:"u" usage:"Only display up interfaces."`
+	}
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.Label = "IFCONFIG"
+	flagset.CompleteParm = func([]string) []string {
+		if len(args) > 1 {
+			return nil
 		}
-		return nil
+		var s string
+		if len(args) == 1 {
+			s = args[0]
+		}
+		namecap := len(nifs) + len(netif.Cloneable)
+		names := make([]string, len(nifs), namecap)
+		for i, nif := range nifs {
+			names[i] = nif.Name
+		}
+		names = append(names, netif.Cloneable...)
+		c := xslices.Match(names, strings.HasPrefix, s)
+		sort.Strings(c)
+		return c
+	}
+	err = flagset.Parse(args[1:], `
+usage: IFCONFIG [flags]... [parameters]...
+This emulates the Unix net-tools command to configure and display network
+interface parameters.
+
+  IFCONFIG [modifiers] [filter]
+	Display parameters of matching interfaces.
+
+  IFCONFIG <ifname> <prefix> [command] [parameter]...
+	Add or delete a network prefix.
+
+  IFCONFIG <ifname> <address> <destination> [command] [parameters]
+	Add or delete a point-to-point address.
+
+  IFCONFIG <filter> [<parameter>]...
+	Configure link parameters of matching interfaces.
+
+  IFCONFIG <device|ifname> create [parameter]...
+	Create the specified network pseudo-device with given name or
+	auto-named with cloneable device prefix.
+
+  IFCONFIG <ifname> destroy
+	Destroy the named pseudo-device.
+
+  IFCONFIG -C
+	List cloneable devices.
+
+  IFCONFIG -l <filter>
+	List matching interfaces.
+
+Flags:
+
+`, flagset, `
+Filters: { -a, -d, -u, -X <pattern, <family>, <ifname> }
+
+Modifiers: { -L, -m, -r, -v }
+
+Commands:
+`, netif.AddressCommands, `
+Parameters:
+`, netif.AddressParameters, netif.ConfigParameters, netif.CreateParameters)
+	if err != nil {
+		return err
 	}
 
-	if len(Ifconfig_X) > 0 {
-		if pat, err = regexp.Compile(Ifconfig_X); err != nil {
+	args = flag.Args()
+
+	if len(flags.Pattern) > 0 {
+		if pat, err = regexp.Compile(flags.Pattern); err != nil {
 			return err
 		}
 	}
 
 	switch {
-	case Ifconfig_C:
+	case flags.ListCloneable:
 		var sep string
 		for _, dev := range netif.Cloneable {
 			fmt.Print(sep, dev)
@@ -147,12 +130,13 @@ func Ifconfig(ctx context.Context, complete bool, args []string) error {
 			fmt.Println()
 		}
 		return nil
-	case Ifconfig_l:
+	case flags.ListAvailable:
 		var sep string
 		for _, nif := range nifs {
 			isup := (nif.Flags & net.FlagUp) == net.FlagUp
-			if (Ifconfig_d && !isup) || (Ifconfig_u && isup) ||
-				(!Ifconfig_d && !Ifconfig_u) {
+			if (flags.ListDown && !isup) ||
+				(flags.ListUp && isup) ||
+				(!flags.ListDown && !flags.ListUp) {
 				// FIXME family filter
 				fmt.Print(sep, nif.Name)
 				sep = " "
@@ -162,9 +146,9 @@ func Ifconfig(ctx context.Context, complete bool, args []string) error {
 			fmt.Println()
 		}
 		return nil
-	case Ifconfig_a || len(args) == 0:
+	case flags.ListAll || len(args) == 0:
 		switch {
-		case Ifconfig_d:
+		case flags.ListDown:
 			for _, nif := range nifs {
 				if pat == nil || pat.MatchString(nif.Name) {
 					if nif.Flags&net.FlagUp == 0 {
@@ -172,7 +156,7 @@ func Ifconfig(ctx context.Context, complete bool, args []string) error {
 					}
 				}
 			}
-		case Ifconfig_u:
+		case flags.ListUp:
 			for _, nif := range nifs {
 				if pat == nil || pat.MatchString(nif.Name) {
 					if nif.Flags&net.FlagUp == net.FlagUp {

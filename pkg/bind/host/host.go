@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2024-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,181 +7,191 @@ package host
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/cert"
+	"github.com/platinasystems/goes/v2/pkg/goes"
+	"github.com/platinasystems/goes/v2/pkg/program"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
-	"github.com/platinasystems/goes/v2/pkg/xlog"
-	"github.com/platinasystems/goes/v2/pkg/xmain"
+	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsdoh"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsmessage"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnspkt"
 )
 
-const HostUsage = `
-usage: {{.Name}} [flags] {name} [server]
-Mimic BIND9's DNS lookup utility.
-
-{{flags .}}`
-
-var (
-	Host_4,
-	Host_6,
-	Host_A,
-	Host_C,
-	Host_S,
-	Host_T,
-	Host_V,
-	Host_a,
-	Host_i,
-	Host_l,
-	Host_m,
-	Host_r,
-	Host_s,
-	Host_w bool
-	Host_U = true
-	Host_N int
-	Host_R = 3
-	Host_W = 30 * time.Second
-	Host_c = xdnsmessage.ClassINET
-	Host_p = 53
-	Host_t = xdnsmessage.TypeA
-)
-
-var HostFlags = xflag.Labels{
-	xlog.VerboseFlag,
-	xmain.ConfigFlag,
-	xmain.StateFlag,
-	cert.VerifyFlag,
-	xdnsdoh.ConfigFlag,
-	{"4", "Only use IPv4 query transport.", &Host_4},
-	{"6", "Only use IPv6 query transport.", &Host_6},
-	{"A", "Like -a but omits RRSIG, NSEC, NSEC3.", &Host_A},
-	{"C", `Compare SOA records on authoritative servers.`[1:], &Host_C},
-	{"N", "Number of dots before root lookup is done.", &Host_N},
-	{"R", "UDP retries.", &Host_R},
-	{"S", "Skip DOH server verification. (or. -ssl-verify=false)", &Host_S},
-	{"T", "TCP mode.", &Host_T},
-	{"U", "UDP mode.", &Host_U},
-	{"V", "Print version number and exit.", &Host_V},
-	{"W", "Reply wait time.", &Host_W},
-	{"a", "Equivalent to -v -t ANY", &Host_a},
-	{"c", "Query class for non-IN data.", &Host_c},
-	{"i", "FIXME?", &Host_i},
-	{"l", "Using AXFR, lists all hosts in a domain.", &Host_l},
-	{"m", "Memory debugging.", &Host_m},
-	{"p", "Server port.", &Host_p},
-	{"r", "Disable recursive processing.", &Host_r},
-	{"s", "Stop query on SERVFAIL response.", &Host_s},
-	{"t", "Query type.", &Host_t},
-	{"w", "Wait forever for a reply.", &Host_w},
+var explanations = map[xdnsmessage.Type]string{
+	xdnsmessage.TypeA:     "has address",
+	xdnsmessage.TypeNS:    "name server",
+	xdnsmessage.TypeCNAME: "is an alias for",
+	xdnsmessage.TypeWKS:   "has well known services",
+	xdnsmessage.TypePTR:   "domain name pointer",
+	xdnsmessage.TypeHINFO: "host information",
+	xdnsmessage.TypeMX:    "mail is handled by",
+	xdnsmessage.TypeTXT:   "descriptive text",
+	xdnsmessage.TypeX25:   "x25 address",
+	xdnsmessage.TypeISDN:  "ISDN address",
+	xdnsmessage.TypeSIG:   "has signature",
+	xdnsmessage.TypeKEY:   "has key",
+	xdnsmessage.TypeAAAA:  "has IPv6 address",
+	xdnsmessage.TypeLOC:   "location",
 }
 
-func Host(ctx context.Context, args []string) error {
-	const class = xdnsmessage.ClassINET
-	var name string
-	var rsp xdnsmessage.Message
+func Feature(ctx context.Context, args []string) error {
+	flags := struct {
+		AlmostAny    bool              `flag:"A" usage:"Like -a but omits RRSIG, NSEC, NSEC3."`
+		CmpSOA       bool              `flag:"C" usage:"Compare SOA of authoritative servers."`
+		Ndots        uint              `flag:"N: usage:"Number of dots before root lookup is done."`
+		Retries      uint              `flag:"R" usage:"UDP retries."`
+		TCP          bool              `flag:"T" usage:"TCP mode."`
+		UDP          bool              `flag:"U" usage:"UDP mode."`
+		Version      bool              `flag:"V" usage:"Print version number and exit."`
+		Limit        time.Duration     `flag:"W" usage:"Reply wait limit."`
+		Any          bool              `flag:"a" usage:"Equivalent to -v -t ANY"`
+		Class        xdnsmessage.Class `flags:"c" usage:"Query class."`
+		ListAllHosts bool              `flag:"l" usage:"Using AXFR, list all hosts."`
+		Debug        bool              `flag:"m" usage:"Memory debugging."`
+		Port         uint              `flag:"p" usage:"Server port."`
+		NoRecurse    bool              `flag:"r" usage:"Disable recursive processing."`
+		StopOnFail   bool              `flag:"s" usage:"Stop query on SERVFAIL response."`
+		Type         xdnsmessage.Type  `flags:t" usage:"Query type."`
+		WaitForever  bool              `flag:"w" usage:"Wait forever for a reply."`
+	}{
+		Limit: 30 * time.Second,
 
-	xflag.TemplateUsage(HostUsage)
-	err := HostFlags.Define()
+		Class: xdnsmessage.ClassINET,
+		Port:  53,
+		Type:  xdnsmessage.TypeA,
+	}
+
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.Label = "HOST"
+	err := flagset.Parse(args[1:], `
+usage: HOST [-flags] {name|addess} [server]
+Mimic BIND9's DNS lookup utility.
+
+The default server(s) are values associated with "nameserver" keyword(s)
+w/in /etc/resolv.conf or the file specified by $RESOLV_WRAPPER_CONF
+This dials each server sequentially until successful connection.
+
+These servers may be defined as,
+  - http[s]://name[:port]
+  - tls://name[:port]
+  - name[:port]
+  - address[:port]
+
+Having these default ports,
+  http    80
+  https  443
+  tls    853
+  tcp/udp 53
+
+FLAGS`, flagset)
 	if err != nil {
 		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
+	}
+
+	args = flagset.Args()
+
+	if flags.Version {
+		if s, err := program.MainVersion(); err != nil {
+			return err
+		} else {
+			fmt.Println(s)
+			return nil
+		}
+	}
+
+	types := []xdnsmessage.Type{flags.Type}
+	if flags.Any || flags.AlmostAny {
+		types[0] = xdnsmessage.TypeANY
+	} else if flags.Type == xdnsmessage.TypeA {
+		types = append(types,
+			xdnsmessage.TypeAAAA,
+			xdnsmessage.TypeMX)
+	}
+
+	rc, err := resolv_conf.New()
+	if err != nil {
 		return err
 	}
 
-	if Host_V {
-		fmt.Println(xmain.Version())
-		return nil
-	}
+	xdns.TLSConfig.InsecureSkipVerify = rc.Options.Bool["skip"]
 
-	svr := "localhost"
+	var nss []string
 
-	explanations := map[xdnsmessage.Type]string{
-		xdnsmessage.TypeA:     "has address",
-		xdnsmessage.TypeNS:    "name server",
-		xdnsmessage.TypeCNAME: "is an alias for",
-		xdnsmessage.TypeWKS:   "has well known services",
-		xdnsmessage.TypePTR:   "domain name pointer",
-		xdnsmessage.TypeHINFO: "host information",
-		xdnsmessage.TypeMX:    "mail is handled by",
-		xdnsmessage.TypeTXT:   "descriptive text",
-		xdnsmessage.TypeX25:   "x25 address",
-		xdnsmessage.TypeISDN:  "ISDN address",
-		xdnsmessage.TypeSIG:   "has signature",
-		xdnsmessage.TypeKEY:   "has key",
-		xdnsmessage.TypeAAAA:  "has IPv6 address",
-		xdnsmessage.TypeLOC:   "location",
-	}
-
-	args = flag.CommandLine.Args()
-	if len(args) == 0 {
-		return xerrors.Incomplete("name")
+	if len(args) > 1 {
+		nss = args[1:2]
 	} else {
-		name = args[0]
-		args = args[1:]
+		nss = rc.Nameservers
+	}
+	if len(nss) == 0 {
+		return xerrors.Incomplete("nameservers")
 	}
 
-	if len(args) > 0 {
-		svr = args[0]
+	c, err := xdns.NewResolverDial(nss...)(ctx, "tcp", "")
+	if err != nil {
+		return err
 	}
+	defer c.Close()
 
 	b := xdnsmessage.MakeBuffer()
+	defer xdnsmessage.FreeBuffer(b)
 
-	ask, err := xdnsdoh.Asker()
-	if err != nil {
-		return err
-	} else if ask != nil {
-		name = xdnsdoh.FQDN(name)
+	var uss []xdnsmessage.UniqueString
+	if ip, err := netip.ParseAddr(args[0]); err == nil {
+		us := xdnsmessage.MakeUniqueString(xdnsmessage.Reverse(ip))
+		uss = append(uss, us)
+		flags.Class = xdnsmessage.ClassINET
+		types = append(types[:0], xdnsmessage.TypePTR)
 	} else {
-		nw := "udp"
-		if Host_4 {
-			nw = "udp4"
-		} else if Host_6 {
-			nw = "udp6"
+		fqdns := rc.FQDN(args[0])
+		uss = make([]xdnsmessage.UniqueString, len(fqdns))
+		for i, fqdn := range fqdns {
+			uss[i] = xdnsmessage.MakeUniqueString(fqdn)
 		}
-		udp, err := xdns.DialContext(ctx, nw, svr)
-		if err != nil {
-			return err
-		}
-		defer udp.Close()
-		ask = xdnspkt.NewTimeLimitedAsk(udp, 30*time.Second)
 	}
 
-	types := []xdnsmessage.Type{Host_t}
-	if Host_a || Host_A {
-		types[0] = xdnsmessage.TypeANY
-	} else if Host_t == xdnsmessage.TypeA {
-		types = append(types, xdnsmessage.TypeAAAA, xdnsmessage.TypeMX)
-	}
-	us := xdnsmessage.MakeUniqueString(name)
-	for _, t := range types {
-		q := xdnsmessage.NewQuery(!Host_r, us, class, t)
-		b, err = q.AppendTo(b[:0])
-		if err != nil {
-			return err
-		}
-		if b, err = ask(ctx, b); err != nil {
-			return err
-		}
-		if err = rsp.UnmarshalBinary(b); err != nil {
-			return err
-		}
-		if rsp.ID != q.ID {
-			return fmt.Errorf("id %d != %d", rsp.ID, q.ID)
-		}
-		for _, a := range rsp.Answers {
-			fmt.Print(name, " ")
-			s, ok := explanations[a.Type()]
-			if ok {
-				fmt.Print(s, " ")
+outerLoop:
+	for _, us := range uss {
+		for _, t := range types {
+			q := xdnsmessage.NewQuery(!flags.NoRecurse,
+				us, flags.Class, t)
+			b, err = q.AppendTo(b[:0])
+			if err != nil {
+				err = xerrors.Label(err, us)
+				break outerLoop
 			}
-			fmt.Println(a)
+			dl := time.Now().Add(flags.Limit)
+			dlctx, cancel := context.WithDeadline(ctx, dl)
+			b, err = xdns.Ask(dlctx, c, b)
+			cancel()
+			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					continue
+				}
+				err = xerrors.Label(err, us)
+				break outerLoop
+			}
+			var rsp xdnsmessage.Message
+			if err = rsp.UnmarshalBinary(b); err != nil {
+				break outerLoop
+			}
+			if rsp.ID != q.ID {
+				err = fmt.Errorf("id %d != %d", rsp.ID, q.ID)
+				break outerLoop
+			}
+			for _, a := range rsp.Answers {
+				fmt.Print(us, " ")
+				s, ok := explanations[a.Type()]
+				if ok {
+					fmt.Print(s, " ")
+				}
+				fmt.Println(a)
+			}
+			break
 		}
 	}
-	return nil
+	return err
 }

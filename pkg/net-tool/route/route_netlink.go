@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -17,69 +18,15 @@ import (
 	"github.com/platinasystems/goes/v2/pkg/netlink/rtnetlink"
 	"github.com/platinasystems/goes/v2/pkg/netrt"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xnet"
 )
 
 const gwFlags = ""
 const gwMetrics = ""
 
-var Features = map[string]any{
-	string(Add):     Add.op,
-	string(Append):  Append.op,
-	string(Change):  Change.op,
-	string(Delete):  Delete.op,
-	string(Flush):   flush,
-	string(Get):     Get.op,
-	string(Monitor): monitor,
-	string(Prepend): Prepend.op,
-	string(Replace): Replace.op,
-	string(Test):    Test.op,
-}
-
-var Usage = map[Route]string{
-	Add: `
-usage: {{.Name}} [flags] <destination> [options] <gateway> [mask]
-Add a route.
-
-{{flags .}}`,
-	Append: `
-usage: {{.Name}} [flags] <destination> [options] <gateway> [mask]
-Change aspects of a route (such as its gateway).
-
-{{flags .}}`,
-	Change: `
-usage: {{.Name}} [flags] <destination> [options] <gateway> [mask]
-Change aspects of a route (such as its gateway).
-
-{{flags .}}`,
-	Delete: `
-usage: {{.Name}} [flags] <destination>
-Delete a specific route.
-
-{{flags .}}`,
-	Flush: FlushUsage,
-	Get: `
-usage: {{.Name}} [flags] <destination>
-Lookup and display the route for a destination.
-
-{{flags .}}`,
-	Monitor: MonitorUsage,
-	Prepend: `
-usage: {{.Name}} [flags] <destination> [options] <gateway> [mask]
-Prepend or add new route.
-
-{{flags .}}`,
-	Replace: `
-usage: {{.Name}} [flags] <destination> [options] <gateway> [mask]
-Replace or add new route.
-
-{{flags .}}`,
-	Test: `
-usage: {{.Name}} [flags] <destination> [options] <gateway> [mask]
-Verify change or addition.
-
-{{flags .}}`,
+var Commands = []string{
+	"add", "append", "change", "delete", "flush", "get", "monitor",
+	"prepend", "replace", "test",
 }
 
 var protocols = map[string]uint8{
@@ -120,26 +67,29 @@ var types = map[string]uint8{
 	"cnt":         rtnetlink.RTN_CNT,
 }
 
-var GatewayFlags = xflag.Labels{
-	{"expire", "Seconds from now.", &RouteExpire},
-	{"hopcount", "FIXME", &RouteHopCount},
-	{"iface", "Inticates <gateway> is a point-to-point interface name.",
-		&RouteIface,
-	},
-	{"interface", "aka -iface", &RouteIface},
-	{"metric", "FIXME", &RouteMetric},
-	{"mtu", "FIXME", &RouteMTU},
-	{"protocol", "{boot, kernel, redirect, static}", &RouteProtocol},
-	{"rtt", "FIXME", &RouteRTT},
-	{"rttvar", "FIXME", &RouteRTTVar},
-	{"scope", "{global, nowhere, host, link, site}", &RouteScope},
-	{"ssthresh", "FIXME", &RouteSSThresh},
-	{"table", "{compat, default, main, local}", &RouteTable},
-	{"to ", "{unicast, broadcast, blackhole, etc.}", &RouteTo},
-	{"tos", "Set type-of-service.", &RouteTOS},
+type gatewayFlags struct {
+	Expire   time.Duration `flag:"expire" usage:"Seconds from now."`
+	HopCount uint          `flag:"hopcount" usage:"FIXME"`
+	Metric   uint          `flag:"metric" usage:"FIXME"`
+	MTU      uint          `flag:"mtu" usage:"FIXME"`
+	Protocol string        `flag:"protocol" usage:"{boot, kernel, redirect, static}"`
+	RTT      uint          `flag:"rtt" usage:"FIXME"`
+	RTTVar   uint          `flag:"rttvar" usage:"FIXME"`
+	Scope    string        `flag:"scope" usage:"{global, nowhere, host, link, site}"`
+	SSThresh uint          `flag:"ssthresh" usage:"FIXME"`
+	Table    string        `flag:"table" usage:"{compat, default, main, local}"`
+	To       string        `flag:"to" usage:"{unicast, broadcast, blackhole, etc.}"`
+	TOS      uint          `flag:"tos" usage:"Set type-of-service."`
 }
 
-func (rt Route) req(
+func (gwf *gatewayFlags) init() {
+	gwf.Protocol = "boot"
+	gwf.Scope = "global"
+	gwf.Table = "main"
+	gwf.To = "unicast"
+}
+
+func (rt *route) req(
 	ctx context.Context,
 	fib int,
 	dst netip.Prefix,
@@ -148,31 +98,31 @@ func (rt Route) req(
 	var mx []byte
 	hdr, req := netlink.ExpandMsgHdr(nil)
 	hdr.Flags = netlink.NLM_F_REQUEST
-	switch rt {
-	case Add:
+	switch rt.cmd {
+	case "add":
 		hdr.Type = rtnetlink.RTM_NEWROUTE
 		hdr.Flags |= netlink.NLM_F_CREATE | netlink.NLM_F_EXCL
-	case Append:
+	case "append":
 		hdr.Type = rtnetlink.RTM_NEWROUTE
 		hdr.Flags |= netlink.NLM_F_CREATE | netlink.NLM_F_APPEND
-	case Change:
+	case "change":
 		hdr.Type = rtnetlink.RTM_NEWROUTE
 		hdr.Flags |= netlink.NLM_F_CREATE | netlink.NLM_F_REPLACE
-	case Delete:
+	case "delete":
 		hdr.Type = rtnetlink.RTM_DELROUTE
-	case Get:
+	case "get":
 		hdr.Type = rtnetlink.RTM_GETROUTE
-	case Prepend:
+	case "prepend":
 		hdr.Type = rtnetlink.RTM_NEWROUTE
 		hdr.Flags |= netlink.NLM_F_CREATE
-	case Replace:
+	case "replace":
 		hdr.Type = rtnetlink.RTM_NEWROUTE
 		hdr.Flags |= netlink.NLM_F_CREATE | netlink.NLM_F_REPLACE
-	case Test:
+	case "test":
 		hdr.Type = rtnetlink.RTM_NEWROUTE
 		hdr.Flags |= netlink.NLM_F_EXCL
 	default:
-		return nil, xerrors.Invalid(rt.String())
+		return nil, xerrors.Invalid(rt.cmd)
 	}
 	if hdr.Type != rtnetlink.RTM_GETROUTE {
 		hdr.Flags |= netlink.NLM_F_ACK
@@ -186,23 +136,23 @@ func (rt Route) req(
 	rtm.Table = rtnetlink.RT_TABLE_MAIN
 	rtm.Scope = rtnetlink.RT_SCOPE_NOWHERE
 	if hdr.Type != rtnetlink.RTM_DELROUTE {
-		rtm.TOS = uint8(RouteTOS)
-		if v, ok := protocols[RouteProtocol]; ok {
+		rtm.TOS = uint8(rt.flags.gw.TOS)
+		if v, ok := protocols[rt.flags.gw.Protocol]; ok {
 			rtm.Protocol = v
 		} else {
 			return nil, xerrors.Invalid("protocol")
 		}
-		if v, ok := scopes[RouteScope]; ok {
+		if v, ok := scopes[rt.flags.gw.Scope]; ok {
 			rtm.Scope = v
 		} else {
 			return nil, xerrors.Invalid("scope")
 		}
-		if v, ok := tables[RouteTable]; ok {
+		if v, ok := tables[rt.flags.gw.Table]; ok {
 			rtm.Table = v
 		} else {
 			return nil, xerrors.Invalid("table")
 		}
-		if v, ok := types[RouteTo]; ok {
+		if v, ok := types[rt.flags.gw.To]; ok {
 			rtm.Type = v
 		} else {
 			return nil, xerrors.Invalid("to")
@@ -235,26 +185,26 @@ func (rt Route) req(
 			return nil, xerrors.Invalid("gateway")
 		}
 	}
-	if mtu := uint32(RouteMTU); mtu != 1500 {
+	if mtu := uint32(rt.flags.gw.MTU); mtu != 1500 {
 		mx = netlink.CatAttr(mx, rtnetlink.RTAX_MTU, mtu)
 	}
-	if RouteExpire != 0 {
-		expire := uint32(time.Now().Add(RouteExpire).Unix())
+	if rt.flags.gw.Expire != 0 {
+		expire := uint32(time.Now().Add(rt.flags.gw.Expire).Unix())
 		req = netlink.CatAttr(req, rtnetlink.RTA_EXPIRES, expire)
 	}
-	if hc := uint32(RouteHopCount); hc != 0 {
+	if hc := uint32(rt.flags.gw.HopCount); hc != 0 {
 		mx = netlink.CatAttr(mx, rtnetlink.RTAX_HOPLIMIT, hc)
 	}
-	if metric := uint32(RouteMetric); metric != 0 {
+	if metric := uint32(rt.flags.gw.Metric); metric != 0 {
 		req = netlink.CatAttr(req, rtnetlink.RTA_PRIORITY, metric)
 	}
-	if t := uint32(RouteSSThresh); t != 0 {
+	if t := uint32(rt.flags.gw.SSThresh); t != 0 {
 		mx = netlink.CatAttr(mx, rtnetlink.RTAX_SSTHRESH, t)
 	}
-	if rtt := uint32(RouteRTT); rtt != 0 {
+	if rtt := uint32(rt.flags.gw.RTT); rtt != 0 {
 		mx = netlink.CatAttr(mx, rtnetlink.RTAX_RTT, rtt)
 	}
-	if rttvar := uint32(RouteRTTVar); rttvar != 0 {
+	if rttvar := uint32(rt.flags.gw.RTTVar); rttvar != 0 {
 		mx = netlink.CatAttr(mx, rtnetlink.RTAX_RTTVAR, rttvar)
 	}
 	if len(mx) > 0 {

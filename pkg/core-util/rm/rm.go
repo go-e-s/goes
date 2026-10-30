@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,41 +7,36 @@ package rm
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io/ioutil"
 	"os"
 	"path/filepath"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-const RmUsage = `
-usage: {{.Name}} [flags] <name>...
-Remove named files.  By default, it does not remove directories.
-
-{{flags .}}`
-
-var Rm_d, Rm_f, Rm_r, Rm_v bool
-
-var RmFlags = xflag.Labels{
-	{"d", "Remove empty directories.", &Rm_d},
-	{"f", "Ignore nonexistent files and arguments, never prompt.", &Rm_f},
-	{"r", "Remove directories and their contents recursively.", &Rm_r},
-	{"v", "Verbose.", &Rm_v},
+type rm struct {
+	Dirs    bool `flag:"d" usage:"Remove empty directories."`
+	Force   bool `flag:"f" usage:"Ignore nonexistent files and arguments, never prompt."`
+	Recurse bool `flag:"r" usage:"Remove directories and their contents recursively."`
 }
 
-func Rm(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(RmUsage)
-	err := RmFlags.Define()
+func Feature(ctx context.Context, args []string) error {
+	var rm rm
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&rm)
+	flagset.Label = "RM"
+	err := flagset.Parse(args[1:], `
+usage: RM [-flags] <name>...
+Remove named files.  By default, it does not remove directories.
+
+`, flagset)
 	if err != nil {
-		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
 		return err
 	}
 
-	args = flag.Args()
+	args = flagset.Args()
 	if len(args) == 0 {
 		return xerrors.Incomplete("name")
 	}
@@ -49,7 +45,7 @@ func Rm(ctx context.Context, args []string) error {
 		var fi os.FileInfo
 		if fi, err = os.Stat(name); err != nil {
 			if os.IsNotExist(err) {
-				if Rm_f {
+				if rm.Force {
 					continue
 				}
 			}
@@ -58,46 +54,44 @@ func Rm(ctx context.Context, args []string) error {
 			}
 		}
 		if fi.IsDir() {
-			if err = rmdir(name); err != nil {
+			if err = rm.dir(name); err != nil {
 				break
 			}
 		} else if err = os.Remove(name); err != nil {
 			break
-		} else if Rm_v {
-			fmt.Println("Removed", name)
+		} else {
+			goes.Verbose.Println("Removed", name)
 		}
 	}
 	return err
 }
 
-func rmdir(name string) error {
+func (rm *rm) dir(name string) error {
 	fis, err := ioutil.ReadDir(name)
 	if err != nil {
 		return err
 	}
 	if len(fis) > 0 {
-		if !Rm_r {
+		if !rm.Recurse {
 			return fmt.Errorf("%s: isn't empty", name)
 		}
 		for _, fi := range fis {
 			pn := filepath.Join(name, fi.Name())
 			if fi.IsDir() {
-				rmdir(pn)
+				rm.dir(pn)
 			} else if err = os.Remove(pn); err != nil {
 				return err
-			} else if Rm_v {
-				fmt.Println("Removed", pn)
+			} else {
+				goes.Verbose.Println("Removed", pn)
 			}
 		}
 	}
-	if !Rm_d && !Rm_r {
+	if !rm.Dirs && !rm.Recurse {
 		return fmt.Errorf("%s: is a directory", name)
 	}
 	if err = os.Remove(name); err != nil {
 		return err
 	}
-	if Rm_v {
-		fmt.Println("Removed", name)
-	}
+	goes.Verbose.Println("Removed", name)
 	return nil
 }

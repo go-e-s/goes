@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2022-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -7,47 +8,44 @@ package cat
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 
-	"github.com/platinasystems/goes/v2/pkg/xflag"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 )
 
-const CatUsage = `
-usage: {{.Name}} [file(s)|-]
-Concatenate file(s) or stdin (-) to stdout.
-`
-
-func Cat(ctx context.Context, complete bool, args []string) error {
-	xflag.TemplateUsage(CatUsage)
-	err := flag.CommandLine.Parse(args)
+func Feature(ctx context.Context, args []string) error {
+	flagset := goes.NewFlagSet(args[0])
+	err := flagset.Parse(args[1:], `
+usage: cat [- | file]...
+Concatenate file(s) or stdin (-) to stdout.`)
 	if err != nil {
 		return err
-	} else if args = flag.Args(); complete {
-		// FIXME complete file(s)
-		return nil
-	} else if len(args) == 0 {
+	}
+
+	if args = flagset.Args(); len(args) == 0 {
 		args = append(args, "-")
 	}
 
 	for _, fn := range args {
-		if fn == "-" {
-			if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
-				return err
-			}
-		} else if fi, err := os.Stat(fn); err == nil && fi.IsDir() {
-			return fmt.Errorf("%s: is a directory", fn)
-		} else if f, err := os.Open(fn); err == nil {
+		var f *os.File
+		var fi os.FileInfo
+		if err = ctx.Err(); err != nil {
+		} else if fn == "-" {
+			_, err = io.Copy(os.Stdout, os.Stdin)
+		} else if f, err = os.Open(fn); err != nil {
+			err = fmt.Errorf("%s: %w", fn, errors.Unwrap(err))
+		} else if fi, err = f.Stat(); err != nil {
+		} else if fi.IsDir() {
+			err = fmt.Errorf("%s: is a directory", fn)
+		} else {
 			_, err = io.Copy(os.Stdout, f)
 			f.Close()
-			if err != nil {
-				return err
-			}
-		} else {
-			return fmt.Errorf("%s: %w", fn, errors.Unwrap(err))
+		}
+		if err != nil {
+			break
 		}
 	}
-	return ctx.Err()
+	return err
 }

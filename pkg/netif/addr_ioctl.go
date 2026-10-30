@@ -14,7 +14,6 @@ import (
 
 	"github.com/platinasystems/goes/v2/pkg/netioctl"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xlog"
 	"golang.org/x/sys/unix"
 )
 
@@ -77,7 +76,6 @@ func (nif *NetIf) add6(
 	req.Value.Addr.Write(addr.AsSlice())
 	if addr.Is6() && bits == 128 {
 		req.Value.Addr.Scope_id = uint32(nif.Index)
-		xlog.Info.Printf("adding %v/128%%%s", addr, nif.Name)
 	} else if dest.IsValid() {
 		if !dest.Is6() {
 			return args, fmt.Errorf("%v %w", dest, ErrWrongFamily)
@@ -86,7 +84,6 @@ func (nif *NetIf) add6(
 		if bits != 128 {
 			return args, fmt.Errorf("%d %w bits", bits, ErrInvalid)
 		}
-		xlog.Info.Printf("adding %v/%d via %v", addr, bits, dest)
 	}
 	req.Value.Mask.Write(net.CIDRMask(bits, 128))
 	req.Value.Lifetime.Vltime = ND6_INFINITE_LIFETIME

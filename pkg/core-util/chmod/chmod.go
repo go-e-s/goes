@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,29 +7,28 @@ package chmod
 
 import (
 	"context"
-	"flag"
 	"os"
 	"strconv"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-const ChmodUsage = `
-usage: {{.Name}} <mode> <file>
-Change file mode to given octal value.
-`
-
-func Chmod(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(ChmodUsage)
-	err := flag.CommandLine.Parse(args)
+func Feature(ctx context.Context, args []string) error {
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Label = "CHMOD"
+	err := flagset.Parse(args[1:], `
+usage: CHMOD <mode> <file>...
+Change file mode to given octal value.`)
 	if err != nil {
 		return err
 	}
-	args = flag.Args()
+
+	args = flagset.Args()
+
 	switch len(args) {
 	case 0:
-		return xerrors.Incomplete("mode")
+		return xerrors.ErrIncomplete
 	case 1:
 		return xerrors.Incomplete("file")
 	}

@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,17 +7,19 @@ package sleep
 
 import (
 	"context"
-	"flag"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-const SleepUsage = `
-usage: {{.Name}} <number[unit]>
+func Feature(ctx context.Context, args []string) error {
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Label = "SLEEP"
+	err := flagset.Parse(args[1:], `
+usage: SLEEP <number[unit]>
 Suspend execution for time interval.
 
 Units
@@ -25,20 +28,18 @@ Units
   ms	Milliseconds
   s	Seconds (default)
   m	Minutes
-  d	Hours
-  d	Days
-`
-
-func Sleep(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(SleepUsage)
-	err := flag.CommandLine.Parse(args)
+  h	Hours
+  d	Days`)
 	if err != nil {
 		return err
 	}
-	args = flag.Args()
+
+	args = flagset.Args()
+
 	if len(args) == 0 {
-		return xerrors.Incomplete("interval")
+		return xerrors.Incomplete("duration")
 	}
+
 	s := args[0]
 	unit := time.Second
 	if strings.HasSuffix(s, "ns") {
@@ -63,7 +64,6 @@ func Sleep(ctx context.Context, args []string) error {
 		s = strings.TrimSuffix(s, "d")
 		unit = 24 * time.Hour
 	}
-
 	t, err := strconv.ParseUint(s, 10, 32)
 	if err != nil {
 		return err

@@ -8,14 +8,15 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 	"os/exec"
 
 	"github.com/platinasystems/goes/v2/pkg/goes"
+	"github.com/platinasystems/goes/v2/pkg/program"
 	"github.com/platinasystems/goes/v2/pkg/xcontext"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xprogram"
 )
+
+var BuiltInFeatures goes.Features
 
 type Command struct{ props *Properties }
 
@@ -33,15 +34,15 @@ func (c Command) Exec(ctx context.Context) error {
 		ctx, job = backgroundContext(ctx, c.props.Args)
 	}
 	arg0 := args[0]
-	if _, ok := goes.Features[arg0]; ok {
-		arg0 = xprogram.Path()
+	if _, ok := BuiltInFeatures[arg0]; ok {
+		arg0 = program.Path()
 	} else {
 		args = args[1:]
 	}
 	cmd := exec.CommandContext(ctx, arg0, args...)
-	cmd.Stdin = xcontext.Value(ctx, &os.Stdin)
-	cmd.Stdout = xcontext.Value(ctx, &os.Stdout)
-	cmd.Stderr = xcontext.Value(ctx, &os.Stderr)
+	cmd.Stdin = xcontext.Stdin(ctx)
+	cmd.Stdout = xcontext.Stdout(ctx)
+	cmd.Stderr = xcontext.Stderr(ctx)
 	cmd.ExtraFiles = ExtraFiles
 	cmd.Dir = c.props.dir(ctx)
 	cmd.Env = env
@@ -52,7 +53,7 @@ func (c Command) Exec(ctx context.Context) error {
 	} else {
 		err = xerrors.Suppress(cmd.Run(), flag.ErrHelp)
 	}
-	return nil
+	return err
 }
 
 func (c Command) Format(w fmt.State, verb rune) {

@@ -7,7 +7,6 @@ package shell
 import (
 	"context"
 	_ "embed"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -17,9 +16,9 @@ import (
 	"strings"
 
 	"github.com/platinasystems/goes/v2/pkg/core-util/kill"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xcontext"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xmaps"
 )
 
@@ -100,7 +99,7 @@ func fprintAlias(w io.Writer, k string, v []string) {
 }
 
 func BuiltInAlias(ctx context.Context, args []string) error {
-	w := xcontext.Value(ctx, &os.Stdout)
+	w := xcontext.Stdout(ctx)
 	if len(args) <= 1 {
 		for k, v := range BuiltInAliases {
 			fprintAlias(w, k, v)
@@ -125,7 +124,7 @@ func BuiltInBasename(ctx context.Context, args []string) error {
 	if len(args) < 2 {
 		return xerrors.Incomplete("name")
 	}
-	w := xcontext.Value(ctx, &os.Stdout)
+	w := xcontext.Stdout(ctx)
 	base := filepath.Base(args[1])
 	if len(args) > 2 {
 		base = strings.TrimSuffix(base, args[2])
@@ -135,7 +134,7 @@ func BuiltInBasename(ctx context.Context, args []string) error {
 }
 
 func BuiltInBuiltIns(ctx context.Context, args []string) error {
-	fmt.Fprint(xcontext.Value(ctx, &os.Stdout), BuiltInTable)
+	fmt.Fprint(xcontext.Stdout(ctx), BuiltInTable)
 	return nil
 }
 
@@ -169,7 +168,7 @@ func BuiltInChDir(ctx context.Context, args []string) error {
 }
 
 func BuiltInDirname(ctx context.Context, args []string) error {
-	w := xcontext.Value(ctx, &os.Stdout)
+	w := xcontext.Stdout(ctx)
 	for _, name := range args[1:] {
 		fmt.Fprintln(w, filepath.Dir(name))
 	}
@@ -178,33 +177,33 @@ func BuiltInDirname(ctx context.Context, args []string) error {
 
 func BuiltInExec(ctx context.Context, args []string) error {
 	if len(args) <= 1 {
-		if f := xcontext.Value(ctx, &os.Stdin); f != os.Stdin {
+		if f := xcontext.Stdin(ctx); f != os.Stdin {
 			os.Stdin.Close()
 			os.Stdin = f
 		}
-		if f := xcontext.Value(ctx, &os.Stdout); f != os.Stdout {
+		if f := xcontext.Stdout(ctx); f != os.Stdout {
 			os.Stdout.Close()
 			os.Stdout = f
 		}
-		if f := xcontext.Value(ctx, &os.Stderr); f != os.Stderr {
+		if f := xcontext.Stderr(ctx); f != os.Stderr {
 			os.Stderr.Close()
 			os.Stderr = f
 		}
 		return nil
 	}
-	if f := xcontext.Value(ctx, &os.Stdin); f != os.Stdin {
+	if f := xcontext.Stdin(ctx); f != os.Stdin {
 		os.Stdin.Close()
 		if err := Dup2(f, 0); err != nil {
 			return xerrors.Label(err, "stdin")
 		}
 	}
-	if f := xcontext.Value(ctx, &os.Stdout); f != os.Stdout {
+	if f := xcontext.Stdout(ctx); f != os.Stdout {
 		os.Stdout.Close()
 		if err := Dup2(f, 1); err != nil {
 			return xerrors.Label(err, "stdout")
 		}
 	}
-	if f := xcontext.Value(ctx, &os.Stderr); f != os.Stderr {
+	if f := xcontext.Stderr(ctx); f != os.Stderr {
 		os.Stderr.Close()
 		if err := Dup2(f, 2); err != nil {
 			return xerrors.Label(err, "stderr")
@@ -226,7 +225,7 @@ func BuiltInFalse(ctx context.Context, args []string) error {
 }
 
 func BuiltInFunctions(ctx context.Context, args []string) error {
-	w := xcontext.Value(ctx, &os.Stdout)
+	w := xcontext.Stdout(ctx)
 	keys := xmaps.Keys(Functions)
 	slices.Sort(keys)
 	for _, k := range keys {
@@ -236,22 +235,11 @@ func BuiltInFunctions(ctx context.Context, args []string) error {
 }
 
 func BuiltInJobs(ctx context.Context, args []string) error {
-	backgroundJobs(xcontext.Value(ctx, &os.Stdout))
+	backgroundJobs(xcontext.Stdout(ctx))
 	return nil
 }
 
-const BuiltInKillUsage xflag.UsageTextTemplate = `
-usage:	{{.Name}} %JOB
-	{{.Name}} [flags] PID...
-Cancel the indexed job or signal the identified process.
-
-{{flags .}}`
-
 func BuiltInKill(ctx context.Context, args []string) error {
-	if len(args) <= 1 {
-		return xerrors.Incomplete("job or pid")
-	}
-	kill.Usage = BuiltInKillUsage
 	if len(args) > 1 && strings.HasPrefix(args[1], "%") {
 		job, err := strconv.ParseInt(args[1][1:], 10, 0)
 		if err != nil {
@@ -259,7 +247,7 @@ func BuiltInKill(ctx context.Context, args []string) error {
 		}
 		return backgroundCancel(int(job))
 	}
-	return xerrors.Suppress(kill.Kill(ctx, args[1:]), flag.ErrHelp)
+	return kill.Feature(ctx, args)
 }
 
 func BuiltInReturn(ctx context.Context, args []string) error {
@@ -273,7 +261,36 @@ func BuiltInTrue(ctx context.Context, args []string) error {
 	return nil
 }
 
-const BuiltInTypesetUsage xflag.UsageTextTemplate = `
+func BuiltInTypeset(ctx context.Context, args []string) error {
+	var flags struct {
+		Map      bool `flag:"A" usage:"Associative array parameter(s)."`
+		Float    bool `flag:"F" usage:"Floating point parameter(s)."`
+		Array    bool `flag:"a" usage:"Array parameter(s)."`
+		Global   bool `flag:"g" usage:"Global, shell scoped parameter(s)."`
+		Integer  bool `flag:"i" usage:"Integer parameter(s)."`
+		ReadOnly bool `flag:"r" usage:"Read-only parameter(s)."`
+		Export   bool `flag:"x" usage:"Exported parameter(s)."`
+	}
+	var parms Parms
+	switch args[0] {
+	case "typeset":
+		flags.Global = IsGlobalParms(parms)
+	case "export":
+		flags.Export = true
+	case "float":
+		flags.Float = true
+	case "integer":
+		flags.Integer = true
+	case "global":
+		flags.Global = true
+	case "local":
+		flags.Global = false
+	case "read-only":
+		flags.ReadOnly = true
+	}
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	err := flagset.Parse(args[1:], `
 usage: typeset [flags] [ + ] [ name[=value] ... ]
        export [flags] [ name[=value] ... ]
        float [flags] [ name[=value] ... ]
@@ -281,80 +298,38 @@ usage: typeset [flags] [ + ] [ name[=value] ... ]
        global [flags] [ name[=value] ... ]
        local [flags] [ name[=value] ... ]
        read-only [flags] [ name[=value] ... ]
-Set or display attributes and values for shell parameters.
-
-{{flags .}}`
-
-func BuiltInTypeset(ctx context.Context, args []string) error {
-	var tsf struct{ A, F, a, g, i, r, x bool }
-	var parms Parms
-
-	flags := flag.NewFlagSet("typeset", flag.ContinueOnError)
-	flags.SetOutput(xcontext.Value(ctx, &os.Stderr))
-
-	flagLabels := xflag.Labels{
-		{"A", "Associative array parameter(s).", &tsf.A},
-		{"F", "Floating point parameter(s).", &tsf.F},
-		{"a", "Array parameter(s).", &tsf.a},
-		{"g", "Global, shell scoped parameter(s).", &tsf.g},
-		{"i", "Integer parameter(s).", &tsf.i},
-		{"r", "Read-only parameter(s).", &tsf.r},
-		{"x", "Exported parameter(s).", &tsf.x},
-	}
-
-	arg0 := args[0]
-	switch arg0 {
-	case "typeset":
-		tsf.g = IsGlobalParms(parms)
-	case "export":
-		tsf.x = true
-	case "float":
-		tsf.F = true
-	case "integer":
-		tsf.i = true
-	case "global":
-		tsf.g = true
-	case "local":
-		tsf.g = false
-	case "read-only":
-		tsf.r = true
-	}
-
-	err := flagLabels.DefineIn(flags)
+Set or display attributes and values for shell parameters.`, "\n\n", flagset)
 	if err != nil {
 		return err
 	}
-	if err = BuiltInTypesetUsage.Parse(flags, args[1:]); err != nil {
-		return err
-	} else {
-		args = flags.Args()
-	}
 
-	if tsf.g {
+	args = flagset.Args()
+
+	if flags.Global {
 		parms = Global
-	} else if tsf.x {
+	} else if flags.Export {
 		parms = Env
 	} else {
 		parms = xcontext.Value(ctx, &Global)
 	}
 
 	var kind ParmKind
-	if tsf.x {
+	if flags.Export {
 		kind = ParmKindValue | ParmKindString
 	} else {
-		if tsf.r {
+		if flags.ReadOnly {
 			kind |= ParmKindReadOnly
 		}
-		if tsf.a {
+		if flags.Array {
 			kind |= ParmKindArray
-		} else if tsf.A {
+		} else if flags.Map {
 			kind |= ParmKindAssociation
 		} else {
 			kind |= ParmKindValue
 		}
-		if tsf.F {
+		if flags.Float {
 			kind |= ParmKindFloat
-		} else if tsf.i {
+		} else if flags.Integer {
 			kind |= ParmKindInt
 		} else {
 			kind |= ParmKindString
@@ -362,14 +337,14 @@ func BuiltInTypeset(ctx context.Context, args []string) error {
 	}
 
 	if len(args) == 0 {
-		w := xcontext.Value(ctx, &os.Stdout)
+		w := xcontext.Stdout(ctx)
 		keys := xmaps.Keys(parms)
 		slices.Sort(keys)
 		for _, k := range keys {
 			fmt.Fprint(w, "typeset")
-			if tsf.g {
+			if flags.Global {
 				fmt.Fprint(w, " -g")
-			} else if tsf.x {
+			} else if flags.Export {
 				fmt.Fprint(w, " -x")
 			}
 			parm := parms[k]

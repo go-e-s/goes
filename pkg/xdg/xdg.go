@@ -1,19 +1,19 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2024 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
 
-// See https://specifications.freedesktop.org/basedir-spec/latest/
+// XDG Base Directory Specification
+// https://specifications.freedesktop.org/basedir-spec/latest/
 package xdg
 
 import (
 	"os"
-	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/xprogram"
+	"github.com/platinasystems/goes/v2/pkg/xos"
 )
 
 const PathListSeparatorString = string(os.PathListSeparator)
@@ -26,7 +26,7 @@ func CacheHome() string {
 	}
 	switch runtime.GOOS {
 	case "darwin", "ios":
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, "Library/Caches")
 		}
 	case "plan9":
@@ -38,7 +38,7 @@ func CacheHome() string {
 			s = filepath.Join(s, "cache")
 		}
 	default:
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, ".cache")
 		}
 	}
@@ -46,36 +46,25 @@ func CacheHome() string {
 }
 
 func ConfigDirs() (dirs []string) {
-	s := os.Getenv("XDG_CONFIG_DIRS")
-	if len(s) > 0 {
+	if s, ok := os.LookupEnv("XDG_CONFIG_DIRS"); ok {
 		dirs = strings.Split(s, PathListSeparatorString)
-	} else {
-		switch runtime.GOOS {
-		case "darwin", "ios":
-			dirs = append(dirs,
-				"/Library/Application Support",
-				"/Library/Preferences",
-			)
-		case "plan9":
-			dirs = append(dirs, "/lib")
-		case "windows":
-			var dirs []string
-			if s = WindowsProgramData(); len(s) > 0 {
-				dirs = append(dirs, s)
-			}
-			if s = WindowsAppDataRoaming(); len(s) > 0 {
-				dirs = append(dirs, s)
-			}
-			if len(dirs) > 0 {
-				return dirs
-			}
-		default:
-			if xprogram.IsOpt() {
-				dirs = append(dirs, "/etc/opt")
-			} else {
-				dirs = append(dirs, "/etc")
-			}
+	}
+	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+		dirs = []string{
+			"/Library/Application Support",
+			"/Library/Preferences",
 		}
+	} else if runtime.GOOS == "plan9" {
+		return []string{"/lib"}
+	} else if runtime.GOOS == "windows" {
+		if s := WindowsProgramData(); len(s) > 0 {
+			dirs = append(dirs, s)
+		}
+		if s := WindowsAppDataRoaming(); len(s) > 0 {
+			dirs = append(dirs, s)
+		}
+	} else {
+		dirs = []string{"/etc/xdg"}
 	}
 	return
 }
@@ -88,7 +77,7 @@ func ConfigHome() string {
 	}
 	switch runtime.GOOS {
 	case "darwin", "ios":
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, "Library/Application Support")
 		}
 	case "plan9":
@@ -98,7 +87,7 @@ func ConfigHome() string {
 	case "windows":
 		s = WindowsAppDataLocal()
 	default:
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, ".config")
 		}
 	}
@@ -106,32 +95,21 @@ func ConfigHome() string {
 }
 
 func DataDirs() (dirs []string) {
-	s := os.Getenv("XDG_DATA_DIRS")
-	if len(s) > 0 {
+	if s, ok := os.LookupEnv("XDG_DATA_DIRS"); ok {
 		dirs = strings.Split(s, PathListSeparatorString)
-	} else {
-		dirs = append(dirs, DataHome())
-		switch runtime.GOOS {
-		case "darwin", "ios":
-			dirs = append(dirs, "/Library")
-		case "plan9":
-			dirs = append(dirs, "/lib")
-		case "windows":
-			if s := WindowsAppDataRoaming(); len(s) > 0 {
-				dirs = append(dirs, s)
-			}
-			if s := WindowsProgramData(); len(s) > 0 {
-				dirs = append(dirs, s)
-			}
-		default:
-			if xprogram.IsUsrLocal() {
-				dirs = append(dirs, "/usr/local")
-			} else if xprogram.IsOpt() {
-				dirs = append(dirs, "/opt/share")
-			} else {
-				dirs = append(dirs, "/usr/share")
-			}
+	} else if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+		dirs = []string{"/Library"}
+	} else if runtime.GOOS == "plan9" {
+		dirs = []string{"/lib"}
+	} else if runtime.GOOS == "windows" {
+		if s := WindowsAppDataRoaming(); len(s) > 0 {
+			dirs = append(dirs, s)
 		}
+		if s := WindowsProgramData(); len(s) > 0 {
+			dirs = append(dirs, s)
+		}
+	} else {
+		dirs = []string{"/usr/local/share", "/usr/share"}
 	}
 	return
 }
@@ -144,7 +122,7 @@ func DataHome() string {
 	}
 	switch runtime.GOOS {
 	case "darwin", "ios":
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, "Library")
 		}
 	case "plan9":
@@ -154,7 +132,7 @@ func DataHome() string {
 	case "windows":
 		s = WindowsAppDataLocal()
 	default:
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, ".local/share")
 		}
 	}
@@ -175,7 +153,7 @@ func RunTimeDir() string {
 	case "windows":
 		s = WindowsAppDataLocal()
 	default:
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, ".local/run")
 		}
 	}
@@ -195,7 +173,7 @@ func StateHome() string {
 	}
 	switch runtime.GOOS {
 	case "darwin", "ios":
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, "Library/Application Support")
 		}
 	case "plan9":
@@ -205,57 +183,42 @@ func StateHome() string {
 	case "windows":
 		s = WindowsAppDataLocal()
 	default:
-		if s = SudoUserHome(); len(s) > 0 {
+		if s = xos.SudoUserHome(); len(s) > 0 {
 			s = filepath.Join(s, ".local/state")
 		}
 	}
 	return s
 }
 
-// If “$SUDO_USER” isn't empty, return its home instead of current user.
-var SudoUserHome = sync.OnceValue(func() string {
-	if uname := os.Getenv("SUDO_USER"); len(uname) > 0 {
-		if u, err := user.Lookup(uname); err == nil {
-			return u.HomeDir
-		}
-	} else if u, err := user.Current(); err == nil {
-		return u.HomeDir
-	}
-	return os.Getenv("HOME")
-})
-
 func WindowsAppDataLocal() string {
-	s := os.Getenv("LocalAppData")
-	if len(s) > 0 {
+	if s := os.Getenv("LocalAppData"); len(s) > 0 {
 		return s
 	}
-	if u, err := user.Current(); err == nil {
-		s = filepath.Join(u.HomeDir, "AppData", "Local")
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, "AppData", "Local")
 	}
-	return s
+	return ""
 }
 
 func WindowsAppDataRoaming() string {
-	s := os.Getenv("AppData")
-	if len(s) > 0 {
+	if s := os.Getenv("AppData"); len(s) > 0 {
 		return s
 	}
-	if u, err := user.Current(); err == nil {
-		s = filepath.Join(u.HomeDir, "AppData", "Roaming")
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, "AppData", "Roaming")
 	}
-	return s
+	return ""
 }
 
 func WindowsProgramData() string {
-	s := os.Getenv("ProgramData")
-	if len(s) > 0 {
+	if s := os.Getenv("ProgramData"); len(s) > 0 {
 		return s
 	}
-	if s = os.Getenv("ALLUSERSPROFILE"); len(s) > 0 {
+	if s := os.Getenv("ALLUSERSPROFILE"); len(s) > 0 {
 		return s
 	}
-	if s = os.Getenv("SystemDrive"); len(s) > 0 {
-		s = filepath.Join(s, "ProgramData")
+	if s := os.Getenv("SystemDrive"); len(s) > 0 {
+		return filepath.Join(s, "ProgramData")
 	}
-	return s
+	return ""
 }

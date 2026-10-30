@@ -14,24 +14,24 @@ package xos
 
 const os_log_t os_log_default = OS_LOG_DEFAULT;
 
-void oslog_fault(const char* const s) {
-	os_log_fault(os_log_default, os_log_format, s);
+void oslog_debug(const char* const s) {
+	os_log_debug(os_log_default, os_log_format, s);
 }
 
 void oslog_error(const char* const s) {
 	os_log_error(os_log_default, os_log_format, s);
 }
 
-void oslog_notice(const char* const s) {
-	os_log(os_log_default, os_log_format, s);
+void oslog_fault(const char* const s) {
+	os_log_fault(os_log_default, os_log_format, s);
 }
 
 void oslog_info(const char* const s) {
 	os_log_info(os_log_default, os_log_format, s);
 }
 
-void oslog_debug(const char* const s) {
-	os_log_debug(os_log_default, os_log_format, s);
+void oslog_notice(const char* const s) {
+	os_log(os_log_default, os_log_format, s);
 }
 */
 import "C"
@@ -44,21 +44,31 @@ import (
 type oslog uint8
 
 const (
-	oslogError oslog = iota
-	oslogNotice
+	oslogDebug oslog = iota
+	oslogError
+	oslogFault
 	oslogInfo
+	oslogNotice
 )
+
+func OpenDebugLog() (io.WriteCloser, error) {
+	return oslogDebug, nil
+}
 
 func OpenErrorLog() (io.WriteCloser, error) {
 	return oslogError, nil
 }
 
-func OpenNoticeLog() (io.WriteCloser, error) {
-	return oslogNotice, nil
+func OpenFaultLog() (io.WriteCloser, error) {
+	return oslogFault, nil
 }
 
 func OpenInfoLog() (io.WriteCloser, error) {
 	return oslogInfo, nil
+}
+
+func OpenNoticeLog() (io.WriteCloser, error) {
+	return oslogNotice, nil
 }
 
 func (oslog) Close() error {
@@ -69,12 +79,16 @@ func (oslog oslog) Write(b []byte) (int, error) {
 	cs := C.CString(string(bytes.TrimSpace(b)))
 	defer C.free(unsafe.Pointer(cs))
 	switch oslog {
+	case oslogDebug:
+		C.oslog_debug(cs)
 	case oslogError:
 		C.oslog_error(cs)
-	case oslogNotice:
-		C.oslog_notice(cs)
+	case oslogFault:
+		C.oslog_fault(cs)
 	case oslogInfo:
 		C.oslog_info(cs)
+	case oslogNotice:
+		C.oslog_notice(cs)
 	}
 	return len(b), nil
 }

@@ -157,20 +157,17 @@ func (props *Properties) closeSubject(ctx context.Context, rd Redir) (
 	if err == nil {
 		switch sub {
 		case 0:
-			stdin := xcontext.Value(ctx, &os.Stdin)
-			if stdin != nil {
+			if stdin := xcontext.Stdin(ctx); stdin != nil {
 				stdin.Close()
 			}
 			ctx = xcontext.WithAlt(ctx, &os.Stdin, nil)
 		case 1:
-			stdout := xcontext.Value(ctx, &os.Stdout)
-			if stdout != nil {
+			if stdout := xcontext.Stdout(ctx); stdout != nil {
 				stdout.Close()
 			}
 			ctx = xcontext.WithAlt(ctx, &os.Stdout, nil)
 		case 2:
-			stderr := xcontext.Value(ctx, &os.Stdout)
-			if stderr != nil {
+			if stderr := xcontext.Stderr(ctx); stderr != nil {
 				stderr.Close()
 			}
 			ctx = xcontext.WithAlt(ctx, &os.Stderr, nil)
@@ -214,7 +211,7 @@ func (props *Properties) dupSubject(ctx context.Context, rd Redir) (
 			return ctx, xerrors.Invalid(obj)
 		}
 		if obj == 2 {
-			dup = xcontext.Value(ctx, &os.Stderr)
+			dup = xcontext.Stderr(ctx)
 		} else {
 			dup = ExtraFiles[obj-3]
 		}
@@ -224,7 +221,7 @@ func (props *Properties) dupSubject(ctx context.Context, rd Redir) (
 			return ctx, xerrors.Invalid(obj)
 		}
 		if obj == 1 {
-			dup = xcontext.Value(ctx, &os.Stdout)
+			dup = xcontext.Stdout(ctx)
 		} else {
 			dup = ExtraFiles[obj-3]
 		}
@@ -232,11 +229,11 @@ func (props *Properties) dupSubject(ctx context.Context, rd Redir) (
 	default:
 		switch obj {
 		case 0:
-			ExtraFiles[sub-3] = xcontext.Value(ctx, &os.Stdin)
+			ExtraFiles[sub-3] = xcontext.Stdin(ctx)
 		case 1:
-			ExtraFiles[sub-3] = xcontext.Value(ctx, &os.Stdout)
+			ExtraFiles[sub-3] = xcontext.Stdout(ctx)
 		case 2:
-			ExtraFiles[sub-3] = xcontext.Value(ctx, &os.Stderr)
+			ExtraFiles[sub-3] = xcontext.Stderr(ctx)
 		default:
 			ExtraFiles[sub-3] = ExtraFiles[obj-3]
 		}
@@ -308,7 +305,7 @@ func (props *Properties) writeSubject(ctx context.Context, rd Redir) (
 		return ctx, xerrors.Range(sub)
 	}
 	name := rd.Word()
-	if Shell_C {
+	if Flags.NoOverwrite {
 		if _, err = os.Stat(name); err == nil {
 			return ctx, xerrors.Label(os.ErrExist, name)
 		}

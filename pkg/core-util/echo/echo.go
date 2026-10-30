@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2022-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -7,52 +8,42 @@ package echo
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
-	"os"
 
-	"github.com/platinasystems/goes/v2/pkg/xflag"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 )
 
-const EchoUsage = `
-usage: {{.Name}} [flags] [message]
-Print message to stdout.
-
-{{flags .}}`
-
-var (
-	Echo_e,
-	Echo_n bool
-)
-
-var EchoFlags = xflag.Labels{
-	{"e", "Interpret escapes.", &Echo_e},
-	{"n", "Print without trailing newline.", &Echo_n},
-}
-
-func Echo(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(EchoUsage)
-	err := EchoFlags.Define()
+func Feature(ctx context.Context, args []string) error {
+	var flags struct {
+		Esc  bool `flag:"e" usage:"Interpret escapes."`
+		NoNL bool `flag:"n" usage:"Print without trailing newline."`
+	}
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.Label = "ECHO"
+	err := flagset.Parse(args[1:], `
+usage: ECHO [-flags] [message]
+Print message to stdout.`, "\n\n", flagset)
 	if err != nil {
 		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
 	}
-	for i, arg := range flag.Args() {
+	args = flagset.Args()
+
+	for i, arg := range args {
 		if i > 0 {
-			os.Stdout.WriteString(" ")
+			fmt.Print(" ")
 		}
-		if Echo_e {
+		if flags.Esc {
 			text := []byte(fmt.Sprintf(`"%s"`, arg))
 			err = json.Unmarshal(text, &arg)
 			if err != nil {
 				break
 			}
 		}
-		os.Stdout.WriteString(arg)
+		fmt.Print(arg)
 	}
-	if !Echo_n {
-		os.Stdout.WriteString("\n")
+	if !flags.NoNL {
+		fmt.Println()
 	}
 	return err
 }

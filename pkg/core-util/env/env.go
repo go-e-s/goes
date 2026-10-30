@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,36 +7,33 @@ package env
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xexec"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-func Env(ctx context.Context, complete bool, args []string) error {
-	xflag.TemplateUsage(`
-usage: {{.Name}} [<var>=<val>]... [<command> <args>]
-Set environment and execute command, or print environment.
-`)
-	err := flag.CommandLine.Parse(args)
-	if err != nil {
-		return err
-	} else if args = flag.Args(); complete {
-		for _, arg := range args {
-			if strings.Index(arg, "=") < 1 {
-				for _, s := range xexec.Match(arg) {
-					fmt.Println(s)
-				}
-				break
-			}
+func Feature(ctx context.Context, args []string) error {
+	flagset := goes.NewFlagSet(args[0])
+	flagset.CompleteParm = func(parms []string) []string {
+		if len(parms) == 2 {
+			return xexec.Match(parms[1])
 		}
 		return nil
 	}
+	flagset.Label = "ENV"
+	err := flagset.Parse(args[1:], `
+usage: ENV [<var>=<val>]... [<external> <args>]
+Set environment and execute external command, or print environment.
+`, flagset)
+	if err != nil {
+		return err
+	}
 
+	args = flagset.Args()
 	environ := os.Environ()
 
 	for len(args) > 0 {

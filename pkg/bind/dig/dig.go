@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2024-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -7,201 +8,121 @@ package dig
 import (
 	"bufio"
 	"context"
-	_ "embed"
-	"flag"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/platinasystems/goes/v2/pkg/program"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
-	"github.com/platinasystems/goes/v2/pkg/xmain"
+	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsdoh"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsmessage"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnspkt"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xresolv"
 )
 
-const (
-	DefaultAdditional = true
-	DefaultAnswer     = true
-	DefaultAuthority  = true
-	DefaultCmd        = true
-	DefaultComments   = true
-	DefaultNdots      = 1
-	DefaultQuestion   = true
-	DefaultRecurse    = true
-	DefaultStats      = true
-)
+const defaultPort = 53
+const defaultHttpsPort = 443
+const defaultNetwork = "udp"
 
-//go:embed usage.txt
-var Usage string
+var hmacs = []string{"md5", "sha1", "sha224", "sha256", "sha384", "sha512"}
 
-var r *xresolv.Resolv
-
-var allq = struct {
-	ask xdns.Asker
+type dig struct {
 	buf []byte
+	nss []string
 
-	ip4, ip6, m, r, u bool
+	flags Flags
 
-	p uint16
+	opts Options
 
-	svr, b, f, k, y string
-
-	o options
-}{
-	p: 53,
-	o: options{
-		additional: DefaultAdditional,
-		answer:     DefaultAnswer,
-		authority:  DefaultAuthority,
-		cmd:        DefaultCmd,
-		comments:   DefaultComments,
-		ndots:      DefaultNdots,
-		question:   DefaultQuestion,
-		recurse:    DefaultRecurse,
-		stats:      DefaultStats,
-	},
+	rc *resolv_conf.ResolvConf
+	d  xdns.ResolverDial
+	c  net.Conn
 }
 
-func Dig(ctx context.Context, args []string) error {
-	var err error
-	xflag.TemplateUsage(Usage)
-	if len(args) == 0 {
-		flag.CommandLine.Usage()
-		return xerrors.ErrIncomplete
+func Feature(ctx context.Context, args []string) error {
+	var (
+		dig dig
+		err error
+	)
+
+	if dig.rc, err = resolv_conf.New(); err != nil {
+		return err
 	}
-	switch args[0] {
-	case "-h", "help", "-help", "--help":
-		flag.CommandLine.Usage()
-		return nil
-	case "-v":
-		fmt.Println(xmain.Version())
+	xdns.TLSConfig.InsecureSkipVerify = dig.rc.Options.Bool["skip"]
+
+	if args, dig.nss, err = dig.flags.parse(args); err != nil {
+		return err
+	}
+
+	ver, err := program.MainVersion()
+	if err != nil {
+		return err
+	}
+	if dig.flags.PrintVersion {
+		fmt.Println(ver)
 		return nil
 	}
 
-	allq.buf = xdnsmessage.MakeBuffer()
-	r = xresolv.New()
+	if len(args) == 0 {
+		return xerrors.Incomplete("host")
+	} else if len(dig.nss) == 0 {
+		if dig.nss = dig.rc.Nameservers; len(dig.nss) == 0 {
+			dig.nss = resolv_conf.LocalhostAddrs()
+		}
+	}
+
+	dig.buf = xdnsmessage.MakeBuffer()
+
+	dig.opts = makeOptions()
+	if !dig.flags.NoRC {
+		if err = dig.opts.rc(dig.flags.OptRC); err != nil {
+			return err
+		}
+	}
 
 	cmd := strings.Join(args, " ")
-	if strings.HasPrefix(args[0], "@") {
-		allq.svr = strings.TrimPrefix(args[0], "@")
-		if args = args[1:]; len(args) == 0 {
-			return xerrors.ErrIncomplete
-		}
-	} else {
-		allq.svr = r.Nameserver[0]
+
+	if args, err = dig.opts.parse(args); err != nil {
+		return err
 	}
 
-	for {
-		if len(args) == 0 {
-			err = xerrors.ErrIncomplete
-		} else if args[0] == "-f" {
-			if len(args) > 1 {
-				allq.f = args[1]
-				args = args[2:]
-			} else {
-				err = xerrors.Incomplete("filename")
-			}
-		} else if args[0] == "-q" {
-			break
-		} else if args[0] == "-t" {
-			break
-		} else if args[0] == "-c" {
-			break
-		} else if args[0] == "-x" {
-			break
-		} else if args[0] == "-4" {
-			allq.ip4 = true
-			args = args[1:]
-		} else if args[0] == "-6" {
-			allq.ip6 = true
-			args = args[1:]
-		} else if args[0] == "-m" {
-			allq.m = true
-			args = args[1:]
-		} else if args[0] == "-p" {
-			if len(args) > 1 {
-				_, err = fmt.Sscan(args[1], &allq.p)
-				args = args[2:]
-			} else {
-				err = xerrors.Incomplete("port")
-			}
-		} else if args[0] == "-r" {
-			allq.r = true
-			args = args[1:]
-		} else if args[0] == "-u" {
-			allq.u = true
-			args = args[1:]
-		} else if strings.HasPrefix(args[0], "-") {
-			err = xerrors.Invalid(args[0])
-		} else if strings.HasPrefix(args[0], "+no") {
-			err = xerrors.Invalid(args[0])
-		} else if strings.HasPrefix(args[0], "+") {
-			err = allq.o.set(strings.TrimPrefix(args[0], "+"))
-		} else {
-			break
-		}
-		if err != nil {
-			return err
-		}
+	dig.c, err = xdns.NewResolverDial(dig.nss...)(ctx, "tcp", "")
+	if err != nil {
+		return err
 	}
-	if len(allq.o.https) > 0 {
-		allq.ask, err = xdnsdoh.Asker(allq.o.httpsSkipVerify,
-			"https://", allq.svr, ":", allq.p, allq.o.https)
-		if err != nil {
-			return err
+	defer func() {
+		if dig.c != nil {
+			dig.c.Close()
+			dig.c = nil
 		}
-	} else {
-		var a string
-		nw := "udp"
-		if allq.ip4 {
-			nw = "udp4"
-		} else if allq.ip6 {
-			nw = "udp6"
-		}
-		if strings.IndexRune(allq.svr, ':') >= 0 {
-			a = fmt.Sprint("[", allq.svr, "]:", allq.p)
-		} else {
-			a = fmt.Sprint(allq.svr, ":", allq.p)
-		}
-		udp, err := xdns.DialContext(ctx, nw, a)
-		if err != nil {
-			return err
-		}
-		defer udp.Close()
-		allq.svr += fmt.Sprint("(", udp.RemoteAddr(), ")")
-		allq.ask = xdnspkt.NewTimeLimitedAsk(udp, 30*time.Second)
-	}
-	if !allq.o.short && allq.o.cmd {
-		fmt.Println("; <<>> goes-dig", xmain.Version(), "<<>>", cmd)
+	}()
+
+	if !dig.opts.has("short") && dig.opts.has("cmd") {
+		fmt.Println("; <<>> goes-dig", ver, "<<>>", cmd)
 		fmt.Println()
-		fmt.Println(";; global options:", &allq.o)
+		fmt.Println(";; global options:", dig.opts)
 	}
-	if len(allq.f) > 0 {
-		err = batch(ctx)
+
+	if len(dig.flags.BatchFile) > 0 {
+		err = dig.batch(ctx)
 	} else {
-		for err == nil && len(args) > 0 {
-			args, err = query(ctx, args)
-		}
+		err = dig.queryall(ctx, args)
 	}
 	return err
 }
 
-func batch(ctx context.Context) error {
+func (dig *dig) batch(ctx context.Context) error {
 	var err error
 	var sc *bufio.Scanner
-	if allq.f == "-" {
+	if dig.flags.BatchFile == "-" {
 		sc = bufio.NewScanner(os.Stdin)
-	} else if f, err := os.Open(allq.f); err != nil {
-		return err
-	} else {
+	} else if f, err := os.Open(dig.flags.BatchFile); err == nil {
 		defer f.Close()
 		sc = bufio.NewScanner(f)
+	} else {
+		return err
 	}
 	for err == nil && sc.Scan() {
 		line := sc.Text()
@@ -211,154 +132,123 @@ func batch(ctx context.Context) error {
 			continue
 		}
 		args := strings.Fields(line)
-		for err == nil && len(args) > 0 {
-			args, err = query(ctx, args)
-		}
+		err = dig.queryall(ctx, args)
 	}
 	return err
 }
 
-// allq.dns.Ask with parsed args and return remainder
-func query(ctx context.Context, args []string) ([]string, error) {
+func (dig *dig) isReady() bool {
+	return len(dig.flags.QueryName) > 0 ||
+		(dig.flags.QueryAddress.IsValid() &&
+			!dig.flags.QueryAddress.IsUnspecified())
+}
+
+// ask next query
+func (dig *dig) query(ctx context.Context) error {
 	var err error
 	var rsp xdnsmessage.Message
-	var s string
-	c := xdnsmessage.ClassINET
-	t := xdnsmessage.TypeA
-	o := allq.o
-	for len(args) > 0 && err == nil {
-		if args[0] == "--" || args[0] == "++" {
-			break
-		} else if args[0] == "-q" {
-			if len(args) < 2 {
-				err = xerrors.Incomplete("name")
-			} else {
-				s = o.expandedName(args[1])
-				args = args[2:]
-			}
-		} else if args[0] == "-c" {
-			if len(args) < 2 {
-				err = xerrors.Incomplete("class")
-			} else if c, err = xdnsmessage.
-				ClassNamed(args[0]); err == nil {
-				args = args[2:]
-			}
-		} else if args[0] == "-t" {
-			if len(args) < 2 {
-				err = xerrors.Incomplete("type")
-			} else if t, err = xdnsmessage.
-				TypeNamed(args[0]); err == nil {
-				args = args[2:]
-			}
-		} else if args[0] == "-x" {
-			var a netip.Addr
-			if len(args) < 2 {
-				err = xerrors.Incomplete("address")
-			} else if a, err = netip.
-				ParseAddr(args[1]); err == nil {
-				s = xdnsmessage.Reverse(a)
-				t = xdnsmessage.TypePTR
-				c = xdnsmessage.ClassINET
-				args = args[2:]
-			}
-		} else if strings.HasPrefix(args[0], "+no") {
-			name := strings.TrimPrefix(args[0], "+no")
-			if err = o.reset(name); err == nil {
-				args = args[1:]
-			}
-		} else if strings.HasPrefix(args[0], "+") {
-			name := strings.TrimPrefix(args[0], "+")
-			if err = o.set(name); err == nil {
-				args = args[1:]
-			}
-		} else if v, e := xdnsmessage.TypeNamed(args[0]); e == nil {
-			t = v
-			args = args[1:]
-		} else if v, e := xdnsmessage.ClassNamed(args[0]); e == nil {
-			c = v
-			args = args[1:]
-		} else if len(s) > 0 {
-			break
-		} else {
-			s = o.expandedName(args[0])
-			args = args[1:]
+	var uss []xdnsmessage.UniqueString
+	c := dig.flags.Class
+	t := dig.flags.Type
+	if dig.flags.QueryAddress.IsValid() &&
+		!dig.flags.QueryAddress.IsUnspecified() {
+		c = xdnsmessage.ClassINET
+		t = xdnsmessage.TypePTR
+		s := xdnsmessage.Reverse(dig.flags.QueryAddress)
+		us := xdnsmessage.MakeUniqueString(s)
+		uss = append(uss, us)
+	} else {
+		fqdns := dig.rc.FQDN(dig.flags.QueryName)
+		uss = make([]xdnsmessage.UniqueString, len(fqdns))
+		for i, fqdn := range fqdns {
+			uss[i] = xdnsmessage.MakeUniqueString(fqdn)
 		}
 	}
-	if err != nil {
-		return args, err
+	if len(uss) == 0 {
+		return xerrors.Incomplete("name|address")
 	}
-	if len(s) == 0 {
-		return args, xerrors.Incomplete("name")
-	}
-	us := xdnsmessage.MakeUniqueString(s)
-	q := xdnsmessage.NewQuery(o.recurse, us, c, t)
-	if allq.buf, err = q.AppendTo(allq.buf[:0]); err != nil {
-		return args, err
+	q := xdnsmessage.NewQuery(dig.opts.has("recurse"), uss[0], c, t)
+	if dig.buf, err = q.AppendTo(dig.buf[:0]); err != nil {
+		return err
 	}
 	beg := time.Now()
-	if allq.buf, err = allq.ask(ctx, allq.buf); err != nil {
-		return args, err
+	dl := beg.Add(time.Second)
+	if val, ok := dig.opts.uintValue("timeout"); ok {
+		if val == 0 {
+			val = 1
+		}
+		dl = beg.Add(time.Duration(val) * time.Second)
+	}
+	dlctx, cancel := context.WithDeadline(ctx, dl)
+	dig.buf, err = xdns.Ask(dlctx, dig.c, dig.buf)
+	cancel()
+	if err != nil {
+		return err
 	}
 	end := time.Now()
-	if err = rsp.UnmarshalBinary(allq.buf); err != nil {
-		return args, err
+	if err = rsp.UnmarshalBinary(dig.buf); err != nil {
+		return err
 	}
 	if rsp.ID != q.ID {
-		return args, fmt.Errorf("id %d != %d", rsp.ID, q.ID)
+		return fmt.Errorf("id %d != %d", rsp.ID, q.ID)
 	}
-	if !o.short && o.comments {
-		fmt.Println(";; Got answer:")
-		fmt.Print(";; ->>HEADER<<- opcode: ", rsp.OpCode)
-		fmt.Print(", status: ", rsp.RCode)
-		fmt.Printf(", id: %d", rsp.ID)
-		fmt.Println()
-		fmt.Printf(";; flags: %s", rsp.HF)
-		fmt.Printf("; QUERY: %d", len(rsp.Questions))
-		fmt.Printf(", ANSWER: %d", len(rsp.Answers))
-		fmt.Printf(", AUTHORITY: %d", len(rsp.Authorities))
-		fmt.Printf(", ADDITIONAL: %d", len(rsp.Additionals))
-		fmt.Println()
-		fmt.Println()
-	}
-	if !o.short && o.additional && len(rsp.Additionals) > 0 {
-		if o.comments {
-			fmt.Println(";; OPT PSEUDOSECTION:")
-		}
-		for _, a := range rsp.Additionals {
-			edns := a.Seconds()
-			fmt.Print("; EDNS: version: ",
-				xdnsmessage.EDNSVersion(edns))
-			if xdnsmessage.HasEDNS0DNSSECOK(edns) {
-				fmt.Print(" do")
-			}
-			mbz := xdnsmessage.EDNS0MBZ(edns)
-			n := uint16(a.Class)
-			if mbz != 0 {
-				fmt.Printf("; MBZ: %#.4x, udp: %d\n", mbz, n)
-			} else {
-				fmt.Println("; udp:", n)
-			}
-		}
-	}
-	if !o.short && o.question && len(rsp.Questions) > 0 {
-		if o.comments {
-			fmt.Println(";; QUESTION SECTION:")
-		}
-		for _, q := range rsp.Questions {
-			fmt.Printf(";%-31s", q.Name)
-			fmt.Printf("%-8s", q.Class)
-			fmt.Printf("%-s\n", q.Type)
-		}
-		if o.comments {
+	short := dig.opts.has("short")
+	comments := dig.opts.has("comments")
+	if !short {
+		if comments {
+			fmt.Println(";; Got answer:")
+			fmt.Print(";; ->>HEADER<<- opcode: ", rsp.OpCode)
+			fmt.Print(", status: ", rsp.RCode)
+			fmt.Printf(", id: %d", rsp.ID)
+			fmt.Println()
+			fmt.Printf(";; flags: %s", rsp.HF)
+			fmt.Printf("; QUERY: %d", len(rsp.Questions))
+			fmt.Printf(", ANSWER: %d", len(rsp.Answers))
+			fmt.Printf(", AUTHORITY: %d", len(rsp.Authorities))
+			fmt.Printf(", ADDITIONAL: %d", len(rsp.Additionals))
+			fmt.Println()
 			fmt.Println()
 		}
+		if dig.opts.has("additional") && len(rsp.Additionals) > 0 {
+			if comments {
+				fmt.Println(";; OPT PSEUDOSECTION:")
+			}
+			for _, a := range rsp.Additionals {
+				edns := a.Seconds()
+				fmt.Print("; EDNS: version: ",
+					xdnsmessage.EDNSVersion(edns))
+				if xdnsmessage.HasEDNS0DNSSECOK(edns) {
+					fmt.Print(" do")
+				}
+				mbz := xdnsmessage.EDNS0MBZ(edns)
+				n := uint16(a.Class)
+				if mbz != 0 {
+					fmt.Printf("; MBZ: %#.4x, udp: %d\n", mbz, n)
+				} else {
+					fmt.Println("; udp:", n)
+				}
+			}
+		}
+		if dig.opts.has("question") && len(rsp.Questions) > 0 {
+			if comments {
+				fmt.Println(";; QUESTION SECTION:")
+			}
+			for _, q := range rsp.Questions {
+				fmt.Printf(";%-31s", q.Name)
+				fmt.Printf("%-8s", q.Class)
+				fmt.Printf("%-s\n", q.Type)
+			}
+			if comments {
+				fmt.Println()
+			}
+		}
 	}
-	if o.answer && len(rsp.Answers) > 0 {
-		if !o.short && o.comments {
+	if dig.opts.has("answer") && len(rsp.Answers) > 0 {
+		if !short && comments {
 			fmt.Println(";; ANSWER SECTION:")
 		}
 		for _, a := range rsp.Answers {
-			if o.short {
+			if short {
 				fmt.Print(a)
 				continue
 			}
@@ -368,41 +258,109 @@ func query(ctx context.Context, args []string) ([]string, error) {
 			fmt.Printf("%-8s", a.Type())
 			xdnsmessage.LineWrap(os.Stdout, a.String(), 24+8+8+8)
 		}
-		if o.comments {
+		if comments {
 			fmt.Println()
 		}
 	}
-	if !o.short && o.authority && len(rsp.Authorities) > 0 {
-		if o.comments {
+	if !short && dig.opts.has("authority") &&
+		len(rsp.Authorities) > 0 {
+		if comments {
 			fmt.Println(";; AUTHORITY SECTION:")
 		}
 		for _, a := range rsp.Authorities {
-			if o.short {
-				fmt.Print(a)
-				continue
-			}
 			fmt.Printf("%-24s", a.Name)
 			fmt.Printf("%-8d", a.Seconds())
 			fmt.Printf("%-8s", a.Class)
 			fmt.Printf("%-8s", a.Type())
 			xdnsmessage.LineWrap(os.Stdout, a.String(), 24+8+8+8)
 		}
-		if o.comments {
+		if comments {
 			fmt.Println()
 		}
 	}
-	if !o.short && o.stats {
+	if !short && dig.opts.has("stats") {
 		ef := end.Format("Mon Jan 01 15:04:05 MST 2006")
 		fmt.Print(";; Query time: ")
 		dur := end.Sub(beg)
-		if allq.u {
+		if dig.flags.MicroSecs {
 			fmt.Println(dur.Microseconds(), "µsec")
 		} else {
 			fmt.Println(dur.Milliseconds(), "msec")
 		}
-		fmt.Println(";; SERVER: ", allq.svr)
+		fmt.Println(";; SERVER(s):", strings.Join(dig.nss, ", "))
 		fmt.Println(";; WHEN:", ef)
-		fmt.Println(";; MSG SIZE:", len(allq.buf))
+		fmt.Println(";; MSG SIZE:", len(dig.buf))
 	}
-	return args, nil
+	return nil
+}
+
+func (dig *dig) queryall(ctx context.Context, args []string) (err error) {
+	for err == nil && len(args) > 0 {
+		if strings.HasPrefix(args[0], "@") {
+			ns := strings.TrimPrefix(args[0], "@")
+			dig.c.Close()
+			dig.c, err = xdns.NewResolverDial(ns)(ctx, "tcp", "")
+			args = args[1:]
+		} else if strings.HasPrefix(args[0], "-") {
+			if dig.isReady() {
+				err = dig.query(ctx)
+				continue
+			}
+			s := strings.TrimLeft(args[0], "-")
+			args = args[1:]
+			switch s {
+			case "c":
+				if len(args) == 0 {
+					err = xerrors.Incomplete("class")
+				} else {
+					dig.flags.Class, err = xdnsmessage.
+						ClassNamed(args[0])
+					args = args[1:]
+				}
+			case "q":
+				if len(args) == 0 {
+					err = xerrors.Incomplete("query-name")
+				} else {
+					dig.flags.QueryName = args[0]
+					fmt.Println("q:", dig.flags.QueryName)
+					args = args[1:]
+				}
+			case "t":
+				if len(args) == 0 {
+					err = xerrors.Incomplete("type")
+				} else {
+					dig.flags.Type, err = xdnsmessage.
+						TypeNamed(args[0])
+					args = args[1:]
+				}
+			case "x":
+				if len(args) == 0 {
+					err = xerrors.Incomplete("query-address")
+				} else {
+					dig.flags.QueryAddress, err = netip.
+						ParseAddr(args[0])
+					args = args[1:]
+				}
+			default:
+				err = xerrors.Invalid("flag", s)
+			}
+		} else if strings.HasPrefix(args[0], "+") {
+			args, err = dig.opts.parse(args)
+		} else if c, e := xdnsmessage.ClassNamed(args[0]); e == nil {
+			dig.flags.Class = c
+			args = args[1:]
+		} else if t, e := xdnsmessage.TypeNamed(args[0]); e == nil {
+			dig.flags.Type = t
+			args = args[1:]
+		} else if dig.isReady() {
+			err = dig.query(ctx)
+		} else {
+			dig.flags.QueryName = args[0]
+			args = args[1:]
+		}
+	}
+	if err == nil && dig.isReady() {
+		err = dig.query(ctx)
+	}
+	return
 }

@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -7,66 +8,53 @@ package mkdir
 import (
 	"context"
 	"flag"
-	"fmt"
 	"os"
-	"syscall"
+	"strconv"
 
-	"github.com/platinasystems/goes/v2/pkg/xflag"
+	"github.com/platinasystems/goes/v2/pkg/goes"
+	"github.com/platinasystems/goes/v2/pkg/xerrors"
 )
 
-const MkdirUsage = `
-usage: {{.Name}} [flags] <directory>...
-Create directory(ies).
+func Feature(ctx context.Context, args []string) error {
+	var m os.FileMode = 0777
+	flags := struct {
+		All bool `flag:"p" usage:"Make parents as needed."`
 
-{{flags .}}`
-
-const MkdirDefaultMode os.FileMode = 0777
-
-var (
-	Mkdir_m xflag.FileMode
-	Mkdir_p,
-	Mkdir_v bool
-)
-
-var MkdirFlags = xflag.Labels{
-	{"m", `
-If non-zero, set mode (as in chmod) to the given octal value;
-othwise, use umasked 0777.`[1:], &Mkdir_m},
-	{"p", `
-Ignore off exists and make parent directories as needed.`[1:], &Mkdir_p},
-	{"v", "Print each directory created.", &Mkdir_v},
-}
-
-func Mkdir(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(MkdirUsage)
-	err := MkdirFlags.Define()
-	if err != nil {
-		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
+		Mode func(string) error `flag:"m" usage:"Octal permission bits. (default 0777)"`
+	}{
+		Mode: func(s string) error {
+			u, err := strconv.ParseUint(s, 8, 32)
+			if err != nil {
+				return xerrors.Label(err, "m")
+			}
+			m = os.FileMode(u)
+			return nil
+		},
 	}
 
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.Label = "MKDIR"
+	err := flagset.Parse(args[1:], `
+usage: MKDIR [-flags] <directory>...
+Create directory.
+
+`, flagset)
+	if err != nil {
+		return err
+	}
 	args = flag.Args()
 
 	mkdir := os.Mkdir
-	if Mkdir_p {
+	if flags.All {
 		mkdir = os.MkdirAll
 	}
 
-	mode := os.FileMode(0777)
-	if Mkdir_m != 0 {
-		old := syscall.Umask(0)
-		defer syscall.Umask(old)
-		mode = Mkdir_m.Mode()
-	}
-
 	for _, dn := range args {
-		if err = mkdir(dn, mode); err != nil {
+		if err = mkdir(dn, m); err != nil {
 			break
 		}
-		if Mkdir_v {
-			fmt.Printf("mkdir: created directory ‘%s’\n", dn)
-		}
+		goes.Verbose.Println("mkdir: created directory:", dn)
 	}
 	return err
 }

@@ -79,7 +79,7 @@ func (seq *Sequence) Exec(ctx context.Context) error {
 		})
 	}
 	for _, stmt := range seq.Statements {
-		if err := stmt.Exec(ctx); err != nil && Shell_e {
+		if err := stmt.Exec(ctx); err != nil && Flags.ExitOnError {
 			return err
 		}
 	}

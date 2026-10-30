@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -7,82 +8,77 @@ package ln
 import (
 	"context"
 	"flag"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
+	"github.com/platinasystems/goes/v2/pkg/complete"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-const LnUsage = `
-usage: {{.Name}} [flags] -t <directory> <target>...
-       {{.Name}} [flags] -T <target> <name>
-       {{.Name}} [flags] <target> <link>
-       {{.Name}} [flags] <target>... <directory>
-       {{.Name}} [flags] <target-path>
-Create a link to the specified target(s).
-
-{{flags .}}`
-
-var (
-	Ln_b,
-	Ln_f,
-	Ln_s,
-	Ln_T,
-	Ln_v bool
-
-	Ln_S = "~"
-
-	Ln_t string
-)
-
-var LnFlags = xflag.Labels{
-	{"S", "Backup file suffix.", &Ln_S},
-	{"T", "Name argument is a normal file.", &Ln_T},
-	{"b", "Backup target (if exists) before making link.", &Ln_b},
-	{"f", "Remove existing destinations.", &Ln_f},
-	{"s", "Make symlinks instead of hardlinks.", &Ln_s},
-	{"t", "Specify directory in which to create the links.", &Ln_t},
-	{"v", "Verbose logging.", &Ln_v},
+type ln struct {
+	Suffix string `flag:"S" usage:"Backup file suffix."`
+	Normal bool   `flag:"T" usage:"Name argument is a normal file."`
+	Backup bool   `flag:"b" usage:"Backup target (if exists) before making link."`
+	Force  bool   `flag:"f" usage:"Remove existing destinations."`
+	Sym    bool   `flag:"s" usage:"Make symlinks instead of hardlinks."`
+	Dir    string `flag:"t" usage:"Specify directory in which to create the links."`
 }
 
-func Ln(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(LnUsage)
-	err := LnFlags.Define()
-	if err != nil {
-		return err
+func Feature(ctx context.Context, args []string) error {
+	ln := ln{
+		Suffix: "~",
 	}
-	err = flag.CommandLine.Parse(args)
-	if err != nil {
-		return err
-	}
-	args = flag.Args()
 
-	if Ln_T {
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&ln)
+	flagset.CompleteFlag = func(f *flag.Flag, arg string) []string {
+		switch f.Name {
+		case "t":
+			return complete.Dir(arg)
+		}
+		return nil
+	}
+	err := flagset.Parse(args[1:], `
+usage: ln [-flags] -t <directory> <target>...
+       ln [-flags] -T <target> <name>
+       ln [-flags] <target> <link>
+       ln [-flags] <target>... <directory>
+       ln [-flags] <target-path>
+Create a link to the specified target(s).
+
+`, flagset)
+	if err != nil {
+		return err
+	}
+
+	args = flagset.Args()
+
+	if ln.Normal {
 		switch len(args) {
 		case 0:
 			err = xerrors.Incomplete("target")
 		case 1:
 			err = xerrors.Incomplete("name")
 		case 2:
-			err = ln(args[0], args[1])
+			err = ln.ln(args[0], args[1])
 		default:
 			err = xerrors.Invalid(args[2:])
 		}
-	} else if len(Ln_t) > 0 {
+	} else if len(ln.Dir) > 0 {
 		switch len(args) {
 		case 0:
 			err = xerrors.Incomplete("directory")
 		case 1:
 			err = xerrors.Incomplete("target(s)")
 		default:
-			if err = chkdir(Ln_t); err == nil {
+			if err = chkdir(ln.Dir); err == nil {
 				for _, t := range args {
 					base := filepath.Base(t)
-					l := filepath.Join(Ln_t, base)
-					if err = ln(t, l); err != nil {
+					l := filepath.Join(ln.Dir, base)
+					err = ln.ln(t, l)
+					if err != nil {
 						break
 					}
 				}
@@ -100,18 +96,19 @@ func Ln(ctx context.Context, args []string) error {
 				if wd, err = os.Getwd(); err == nil {
 					base := filepath.Base(args[0])
 					l := filepath.Join(wd, base)
-					err = ln(args[0], l)
+					err = ln.ln(args[0], l)
 				}
 			}
 		case 2:
-			err = ln(args[0], args[1])
+			err = ln.ln(args[0], args[1])
 		default:
 			dir := args[len(args)-1]
 			if err = chkdir(dir); err == nil {
 				for _, t := range args[:len(args)-1] {
 					base := filepath.Base(t)
 					l := filepath.Join(dir, base)
-					if err = ln(t, l); err != nil {
+					err = ln.ln(t, l)
+					if err != nil {
 						break
 					}
 				}
@@ -121,14 +118,14 @@ func Ln(ctx context.Context, args []string) error {
 	return err
 }
 
-func ln(target, link string) error {
+func (ln *ln) ln(target, link string) error {
 	var err error
 	if _, err = os.Stat(link); err == nil {
-		if !Ln_f {
+		if !ln.Force {
 			return xerrors.Label(fs.ErrExist, link)
 		}
-		if Ln_b {
-			bu := link + Ln_S
+		if ln.Backup {
+			bu := link + ln.Suffix
 			if err = os.Link(link, bu); err != nil {
 				return err
 			}
@@ -136,21 +133,19 @@ func ln(target, link string) error {
 		if err = (os.Remove(link)); err != nil {
 			return err
 		}
-		if Ln_v {
-			fmt.Println("Removed", link)
-		}
+		goes.Verbose.Println("Removed", link)
 	} else if !os.IsNotExist(err) {
 		return err
 	}
 	linked := "Linked"
-	if Ln_s {
+	if ln.Sym {
 		linked = "Symlinked"
 		err = os.Symlink(target, link)
 	} else {
 		err = os.Link(target, link)
 	}
-	if err == nil && Ln_v {
-		fmt.Println(linked, target, "to", link)
+	if err == nil {
+		goes.Verbose.Println(linked, target, "to", link)
 	}
 	return err
 }

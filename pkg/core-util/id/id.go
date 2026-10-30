@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,42 +7,45 @@ package id
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"os/user"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-func Id(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(`
-usage: {{.Name}} [flags] [user]
-Print “user” (or current user's) identity.
-
-{{flags .}}`)
-
+func Feature(ctx context.Context, args []string) error {
 	var u *user.User
 	var gname, euname, egname, s, sep string
-	var id_A, id_G, id_M, id_P, id_c, id_g, id_n, id_p, id_r, id_u bool
-	err := xflag.Labels{
-		{"A", "Print user process audit.", &id_A},
-		{"G", "Print group IDs.", &id_G},
-		{"M", "Print process MAC label.", &id_M},
-		{"P", "Print password file entry.", &id_P},
-		{"c", "Print login class.", &id_c},
-		{"g", "Print effective group ID.", &id_g},
-		{"n", "Print user or group name instead of number.", &id_n},
-		{"p", "Print human readable output.", &id_p},
-		{"r", "Print real user ID.", &id_r},
-		{"u", "Print effective user ID.", &id_u},
-	}.Define()
+	var flags struct {
+		A     bool `flag:"A" usage:"Print user process audit.".`
+		G     bool `flag:"G" usage:"Print group IDs."`
+		M     bool `flag:"M" usage:"Print process MAC label."`
+		P     bool `flag:"P" usage:"Print password file entry."`
+		Login bool `flag:"c" usage:"Print login class."`
+		EGID  bool `flag:"g" usage:"Print effective group ID."`
+		GName bool `flag:"n" usage:"Print user or group name instead of number."`
+		Human bool `flag:"p" usage:"Print human readable output."`
+		RUID  bool `flag:"r" usage:"Print real user ID."`
+		EUID  bool `flag:"u" usage:"Print effective user ID."`
+	}
+
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.Label = "ID"
+	err := flagset.Parse(args[1:], `
+usage: ID [-flags] [user]
+Print “user” (or current user's) identity.
+
+`, flagset)
 	if err != nil {
 		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
-	} else if args = flag.Args(); len(args) == 0 {
+	}
+
+	args = flagset.Args()
+
+	if len(args) == 0 {
 		if u, err = user.Current(); err != nil {
 			return err
 		}
@@ -82,45 +86,47 @@ Print “user” (or current user's) identity.
 	}
 
 	switch {
-	case id_A:
+	case flags.A:
 		return xerrors.FIXME()
-	case id_c:
+	case flags.Login:
 		return xerrors.FIXME()
-	case id_g:
-		if len(args) == 0 && !id_r {
-			if id_n {
+	case flags.EGID:
+		if len(args) == 0 && !flags.RUID {
+			if flags.GName {
 				s = egname
 			} else {
 				s = segid
 			}
-		} else if id_n {
+		} else if flags.GName {
 			s = gname
 		} else {
 			s = u.Gid
 		}
 		fmt.Println(s)
-	case id_u:
-		if len(args) == 0 && !id_r {
-			if id_n {
+	case flags.EUID:
+		if len(args) == 0 && !flags.RUID {
+			if flags.GName {
 				s = euname
 			} else {
 				s = seuid
 			}
-		} else if id_n {
+		} else if flags.GName {
 			s = u.Username
 		} else {
 			s = u.Uid
 		}
 		fmt.Println(s)
-	case id_G:
-		for _, gid := range gids {
-			fmt.Print(sep, gid)
-			sep = " "
+	case flags.EGID:
+		for i, gid := range gids {
+			if i > 0 {
+				fmt.Print(" ")
+			}
+			fmt.Print(gid)
 		}
 		fmt.Println()
-	case id_M:
+	case flags.M:
 		return xerrors.FIXME()
-	case id_P:
+	case flags.P:
 		shell := os.Getenv("SHELL")
 		if len(shell) == 0 || len(args) > 0 {
 			shell = "SHELL"
@@ -134,7 +140,7 @@ Print “user” (or current user's) identity.
 			":", u.HomeDir,
 			":", shell,
 			"\n")
-	case id_p:
+	case flags.Human:
 		fmt.Print("uid\t", u.Username, "\n")
 		if len(args) == 0 {
 			if seuid != u.Uid {
@@ -147,7 +153,10 @@ Print “user” (or current user's) identity.
 		fmt.Printf("groups\t%")
 		for _, g := range groups {
 			if g != nil {
-				fmt.Print(sep, g.Name)
+				if len(sep) > 0 {
+					fmt.Print(sep)
+				}
+				fmt.Print(g.Name)
 				sep = " "
 			}
 		}
@@ -158,9 +167,11 @@ Print “user” (or current user's) identity.
 		fmt.Printf(" groups=")
 		for _, g := range groups {
 			if g != nil {
-				fmt.Print(sep)
-				sep = ","
+				if len(sep) > 0 {
+					fmt.Print(sep)
+				}
 				fmt.Printf("%s(%s)", g.Gid, g.Name)
+				sep = ","
 			}
 		}
 		fmt.Println()

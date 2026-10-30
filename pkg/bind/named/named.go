@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2024-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -10,7 +11,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -20,51 +20,29 @@ import (
 	"time"
 
 	named_conf "github.com/platinasystems/goes/v2/pkg/bind/named-conf"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
-	"github.com/platinasystems/goes/v2/pkg/xlog"
-	"github.com/platinasystems/goes/v2/pkg/xmain"
+	"github.com/platinasystems/goes/v2/pkg/goes"
+	"github.com/platinasystems/goes/v2/pkg/program"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsdb"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsmessage"
 	"github.com/platinasystems/goes/v2/pkg/xsync"
 )
 
-const DefaultNamedConf = "/etc/named.conf"
+const (
+	DefaultNamedConf = "/etc/named.conf"
+	DefaultPorts     = "53"
+)
 
-const NamedUsage = `
-usage: {{.Name}} [[-flags]
-Mimic BIND9's Internet domain name daemon.
-
-{{flags .}}`
-
-var Named_4, Named_6, Named_C, Named_V, Named_q bool
-var Named_T, Named_Z string
-var Named_c = DefaultNamedConf
-var Named_p = "53"
-var Named_z = "."
-
-var NamedFlags = xflag.Labels{
-	xlog.VerboseFlag,
-	{"4", `Only service IPv4 host addresses.`, &Named_4},
-	{"6", `Only service IPv6 host addresses.`, &Named_6},
-	{"C", `Print configuration and exit.`, &Named_C},
-	{"T", `
-Commas separated “<key>[=<value>]” options.  e.g.
-    -T notcp,key=/etc/named.key,cert=/etc/named.crt`[1:], &Named_T},
-	{"V", `Print version and exit.`, &Named_V},
-	{"Z", `
-Comma separated zone files instead of
-or in addition to configuation.`[1:], &Named_Z},
-	{"c", "Absolute path name of configuration file.", &Named_c},
-	{"p", `
-Comma separated ports on which the server will listen for queries.
-If value is of the form “<portnum> or “dns=<portnum>”, the server will
-listen for DNS queries on the numbered port. If value is of the form
-“tls=<portnum>”, the server will listen for TLS queries on portnum;
-the default is 853.  If value is of the form “https=<portnum>”,
-the server will listen for HTTPS queries on portnum; the default is 443.
-If value is of the form “http=<portnum>”, the server will listen for
-HTTP queries on portnum; the default is 80.`[1:], &Named_p},
-	{"z", "Default zone.", &Named_z},
+type named struct {
+	IPv4        bool   `flag:"4" usage:"Only service IPv4 host addresses."`
+	IPv6        bool   `flag:"6" usage:"Only service IPv6 host addresses."`
+	PrintConfig bool   `flag:"C" usage:"Print configuration and exit."`
+	Options     string `flag:"T" usage:"Commas separated <key>[=<value>] options."`
+	Version     bool   `flag:"V" usage:"Print version and exit."`
+	ZoneFiles   string `flag:"Z" usage:"Comma separated zone files."`
+	File        string `flag:"c" usage:"Configuration file."`
+	Ports       string `flag:"p" usage:"Comma separated listening ports."`
+	Zone        string `flag:"z" usage:"Default zone."`
+	wg          xsync.WaitGroup
 }
 
 type namedListener interface {
@@ -72,46 +50,57 @@ type namedListener interface {
 	SetDeadline(time.Time) error
 }
 
-var namedWG xsync.WaitGroup
+func Feature(ctx context.Context, args []string) error {
+	named := named{
+		File:  DefaultNamedConf,
+		Ports: DefaultPorts,
+		Zone:  ".",
+	}
 
-func Named(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(NamedUsage)
-	err := NamedFlags.Define()
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&named)
+	flagset.Label = "NAMED"
+	err := flagset.Parse(args[1:], `
+usage: NAMED [-flags]
+Mimic BIND9's Internet domain name daemon.
+
+`, flagset)
 	if err != nil {
 		return err
-	} else if err := flag.CommandLine.Parse(args); err != nil {
-		return err
 	}
+	args = flagset.Args()
 
 	var conf named_conf.Conf
 
 	opt := map[string]string{
 		"cert":      "/etc/named.crt",
 		"key":       "/etc/named.key",
-		"endpoints": "/dns/query",
+		"endpoints": "/dns-query,/dns/query",
 	}
 
-	if Named_V {
-		fmt.Println(xmain.Version())
-		return nil
+	if named.Version {
+		if s, err := program.MainVersion(); err != nil {
+			return err
+		} else {
+			fmt.Println(s)
+			return nil
+		}
 	}
 
-	xlog.SetFlags(0)
-
-	if len(Named_c) > 0 {
-		if conf, err = named_conf.NewConf(Named_c); err != nil {
+	if len(named.File) > 0 {
+		if conf, err = named_conf.NewConf(named.File); err != nil {
 			if !os.IsNotExist(err) ||
-				Named_c != DefaultNamedConf {
+				named.File != DefaultNamedConf {
 				return err
 			}
 		}
 	}
-	if Named_C {
+	if named.PrintConfig {
 		fmt.Print(conf)
 		return nil
 	}
 
-	for _, s := range strings.Split(Named_T, ",") {
+	for _, s := range strings.Split(named.Options, ",") {
 		eq := strings.Index(s, "=")
 		if eq < 0 {
 			opt[s] = "true"
@@ -121,19 +110,19 @@ func Named(ctx context.Context, args []string) error {
 	}
 
 	for _, s := range strings.Split(opt["endpoints"], ",") {
-		http.HandleFunc(s, namedHttpHandler)
+		http.HandleFunc(s, named.httpHandler)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
 
-	namedWG.Go(func() { xdnsdb.Server(ctx, xlog.Info) })
+	named.wg.Go(func() { xdnsdb.Server(ctx) })
 
-	if len(Named_Z) > 0 {
-		for _, fn := range strings.Split(Named_Z, ",") {
-			err = xdnsdb.Include(ctx, Named_z, fn)
+	if len(named.Zone) > 0 {
+		for _, fn := range strings.Split(named.Zone, ",") {
+			err = xdnsdb.Include(ctx, named.Zone, fn)
 			if err != nil {
 				cancel()
-				namedWG.Wait()
+				named.wg.Wait()
 				return err
 			}
 		}
@@ -142,28 +131,34 @@ func Named(ctx context.Context, args []string) error {
 	host := ":"
 	tcpNW := "tcp"
 	udpNW := "udp"
-	if Named_4 {
+	if named.IPv4 {
 		host = "0.0.0.0:"
 		tcpNW = "tcp4"
 		udpNW = "udp4"
-	} else if Named_6 {
+	} else if named.IPv6 {
 		host = "[::]:"
 		tcpNW = "tcp6"
 		udpNW = "udp6"
 	}
 
-	for _, s := range strings.Split(Named_p, ",") {
+	for _, s := range strings.Split(named.Ports, ",") {
 		if strings.HasPrefix(s, "http=") {
 			laddr := host + strings.TrimPrefix(s, "http=")
 			srv := &http.Server{Addr: laddr}
-			namedWG.Go(func() { namedHttpShutdown(ctx, srv) })
-			namedWG.Go(func() { namedHttpListenAndServe(srv) })
+			named.wg.Go(func() {
+				named.httpShutdown(ctx, srv)
+			})
+			named.wg.Go(func() {
+				named.httpListenAndServe(srv)
+			})
 		} else if strings.HasPrefix(s, "https=") {
 			laddr := host + strings.TrimPrefix(s, "https=")
 			srv := &http.Server{Addr: laddr}
-			namedWG.Go(func() { namedHttpShutdown(ctx, srv) })
-			namedWG.Go(func() {
-				namedHttpListenAndServe(srv,
+			named.wg.Go(func() {
+				named.httpShutdown(ctx, srv)
+			})
+			named.wg.Go(func() {
+				named.httpListenAndServe(srv,
 					opt["cert"], opt["key"])
 			})
 		} else if strings.HasPrefix(s, "tls=") {
@@ -186,7 +181,9 @@ func Named(ctx context.Context, args []string) error {
 			if !ok {
 				return errors.New("can't set deadline")
 			}
-			namedWG.Go(func() { namedTcpAccept(ctx, xln) })
+			named.wg.Go(func() {
+				named.tcpAccept(ctx, xln)
+			})
 		} else {
 			laddr := ":" + strings.TrimPrefix(s, "dns=")
 			if opt["notcp"] != "true" {
@@ -199,7 +196,9 @@ func Named(ctx context.Context, args []string) error {
 				if !ok {
 					return errors.New("can't set deadline")
 				}
-				namedWG.Go(func() { namedTcpAccept(ctx, xln) })
+				named.wg.Go(func() {
+					named.tcpAccept(ctx, xln)
+				})
 			}
 			udpConn, err := net.ListenPacket(udpNW, laddr)
 			if err != nil {
@@ -207,20 +206,20 @@ func Named(ctx context.Context, args []string) error {
 			}
 			defer udpConn.Close()
 			mch := make(chan *xdnsmessage.Message, 4)
-			namedWG.Go(func() {
-				namedUdpReceive(ctx, udpConn, mch)
+			named.wg.Go(func() {
+				named.udpReceive(ctx, udpConn, mch)
 			})
-			namedWG.Go(func() {
-				namedUdpService(ctx, udpConn, mch)
+			named.wg.Go(func() {
+				named.udpService(ctx, udpConn, mch)
 			})
 		}
 	}
 
-	namedWG.Wait()
+	named.wg.Wait()
 	return err
 }
 
-func namedAnswer(req *xdnsmessage.Message) *xdnsmessage.Message {
+func (named *named) answer(req *xdnsmessage.Message) *xdnsmessage.Message {
 	now := time.Now()
 	ans := xdnsmessage.NewMessage()
 	ans.Addr = req.Addr
@@ -268,7 +267,10 @@ func namedAnswer(req *xdnsmessage.Message) *xdnsmessage.Message {
 }
 
 // https://datatracker.ietf.org/doc/html/rfc8484
-func namedHttpHandler(rsp http.ResponseWriter, req *http.Request) {
+func (named *named) httpHandler(
+	rsp http.ResponseWriter,
+	req *http.Request,
+) {
 	defer req.Body.Close()
 	var reqb []byte
 	var err error
@@ -292,23 +294,24 @@ func namedHttpHandler(rsp http.ResponseWriter, req *http.Request) {
 		rsp.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	rspm := namedAnswer(reqm)
+	rspm := named.answer(reqm)
 	defer rspm.Free()
 	rsp.Header().Set("Content-Type", "application/dns-message")
 	// FIXME Message needs a WriteTo
 	rspb, err := rspm.AppendTo(make([]byte, 0, 4<<10))
 	if err != nil {
-		xlog.Errata.Print(err)
+		goes.Errata.Println(err)
 		rsp.WriteHeader(http.StatusInternalServerError)
 	} else if _, err = rsp.Write(rspb); err != nil {
-		xlog.Errata.Print(err)
+		goes.Errata.Println(err)
 	}
 }
 
-func namedHttpListenAndServe(srv *http.Server, fns ...string) {
+func (named *named) httpListenAndServe(srv *http.Server, fns ...string) {
 	var err error
-	defer xlog.Info.Println("stopped http", srv.Addr, "service:", err)
-	xlog.Info.Println("start http", srv.Addr, "service")
+	defer goes.Verbose.Println("stopped http", srv.Addr,
+		"service:", err)
+	goes.Verbose.Println("start http", srv.Addr, "service")
 	if len(fns) == 2 {
 		err = srv.ListenAndServeTLS(fns[0], fns[1])
 	} else {
@@ -316,21 +319,21 @@ func namedHttpListenAndServe(srv *http.Server, fns ...string) {
 	}
 }
 
-func namedHttpShutdown(ctx context.Context, srv *http.Server) {
+func (named *named) httpShutdown(ctx context.Context, srv *http.Server) {
 	const timeout = 3 * time.Second
-	defer xlog.Info.Print("http", srv.Addr, "done")
+	defer goes.Verbose.Println("http", srv.Addr, "done")
 	<-ctx.Done()
 	cctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	xlog.Info.Print("shutdown http", srv.Addr, "...")
+	goes.Verbose.Println("shutdown http", srv.Addr, "...")
 	srv.Shutdown(cctx)
 }
 
-func namedTcpAccept(ctx context.Context, xln namedListener) {
+func (named *named) tcpAccept(ctx context.Context, xln namedListener) {
 	var err error
 	la := xln.Addr()
-	defer xlog.Info.Println("stopped tcp", la, "accept:", err)
-	xlog.Info.Println("start tcp", la, "accept")
+	defer goes.Verbose.Println("stopped tcp", la, "accept:", err)
+	goes.Verbose.Println("start tcp", la, "accept")
 	for {
 		if err = ctx.Err(); err != nil {
 			break
@@ -346,18 +349,20 @@ func namedTcpAccept(ctx context.Context, xln namedListener) {
 			}
 			break
 		}
-		namedWG.Go(func() { namedTcpService(ctx, conn) })
+		named.wg.Go(func() {
+			named.tcpService(ctx, conn)
+		})
 	}
 }
 
-func namedTcpService(ctx context.Context, conn net.Conn) {
+func (named *named) tcpService(ctx context.Context, conn net.Conn) {
 	ra := conn.RemoteAddr()
-	defer xlog.Info.Println("stopped tcp", ra, "service")
+	defer goes.Verbose.Println("stopped tcp", ra, "service")
 	defer conn.Close()
 	data := make([]byte, 4<<10, 4<<10)
 	req := xdnsmessage.NewMessage()
 	defer req.Free()
-	xlog.Info.Println("start tcp", ra, "service")
+	goes.Verbose.Println("start tcp", ra, "service")
 	for {
 		err := ctx.Err()
 		if err != nil {
@@ -365,7 +370,7 @@ func namedTcpService(ctx context.Context, conn net.Conn) {
 		}
 		err = conn.SetReadDeadline(time.Now().Add(time.Second))
 		if err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			break
 		}
 		n, err := conn.Read(data[:2])
@@ -373,54 +378,54 @@ func namedTcpService(ctx context.Context, conn net.Conn) {
 			if errors.Is(err, os.ErrDeadlineExceeded) {
 				continue
 			} else if !errors.Is(err, io.EOF) {
-				xlog.Errata.Print(err)
+				goes.Errata.Println(err)
 			}
 			break
 		}
 		if n != 2 {
-			xlog.Errata.Print("underrun")
+			goes.Errata.Println("underrun")
 			break
 		}
 		err = conn.SetReadDeadline(time.Time{})
 		if err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			break
 		}
 		n = int(binary.BigEndian.Uint16(data))
 		n, err = conn.Read(data[:n])
 		if err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			break
 		}
 		if err = req.UnmarshalBinary(data[:n]); err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			break
 		}
-		ans := namedAnswer(req)
+		ans := named.answer(req)
 		b, err := ans.AppendTo(data[2:2])
 		if err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			ans.Free()
 			break
 		}
 		n = len(b)
 		binary.BigEndian.PutUint16(data, uint16(n))
 		if _, err = conn.Write(data[:2+n]); err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 		}
 		ans.Free()
 	}
 }
 
-func namedUdpReceive(
+func (named *named) udpReceive(
 	ctx context.Context,
 	conn net.PacketConn,
 	ch chan<- *xdnsmessage.Message,
 ) {
-	defer xlog.Info.Println("stopped udp receiver")
+	defer goes.Verbose.Println("stopped udp receiver")
 	defer close(ch)
 	data := make([]byte, 4<<10, 4<<10)
-	xlog.Info.Println("start udp receiver")
+	goes.Verbose.Println("start udp receiver")
 	for {
 		err := ctx.Err()
 		if err != nil {
@@ -428,7 +433,7 @@ func namedUdpReceive(
 		}
 		err = conn.SetReadDeadline(time.Now().Add(time.Second))
 		if err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			break
 		}
 		n, a, err := conn.ReadFrom(data)
@@ -436,12 +441,12 @@ func namedUdpReceive(
 			if errors.Is(err, os.ErrDeadlineExceeded) {
 				continue
 			}
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			break
 		}
 		req := xdnsmessage.NewMessage()
 		if err = req.UnmarshalBinary(data[:n]); err != nil {
-			xlog.Errata.Print(err)
+			goes.Errata.Println(err)
 			req.Free()
 		} else {
 			req.Addr = a
@@ -450,25 +455,25 @@ func namedUdpReceive(
 	}
 }
 
-func namedUdpService(
+func (named *named) udpService(
 	ctx context.Context,
 	conn net.PacketConn,
 	ch <-chan *xdnsmessage.Message,
 ) {
-	defer xlog.Info.Println("stopped udp message service")
-	xlog.Info.Println("start udp message service")
+	defer goes.Verbose.Println("stopped udp message service")
+	goes.Verbose.Println("start udp message service")
 	data := make([]byte, 4<<10, 4<<10)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case req := <-ch:
-			ans := namedAnswer(req)
+			ans := named.answer(req)
 			if b, err := ans.AppendTo(data[:0]); err != nil {
-				xlog.Errata.Print(err)
+				goes.Errata.Println(err)
 			} else if _, err = conn.
 				WriteTo(b, ans.Addr); err != nil {
-				xlog.Errata.Print(err)
+				goes.Errata.Println(err)
 			}
 			req.Free()
 			ans.Free()

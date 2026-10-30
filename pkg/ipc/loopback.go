@@ -1,4 +1,5 @@
-// Copyright © 2022 Platina Systems, Inc. All rights reserved.
+// Copyright © 2026 Tom Grennan. All rights reserved.
+// Copyright © 2022-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
 
@@ -10,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/platinasystems/goes/v2/pkg/goes"
 )
 
 type Loopback struct {
@@ -20,7 +23,7 @@ type Loopback struct {
 // A loopback address file named Dir()+"/A."+suffix
 func NewLoopback(suffix ...any) Ipc {
 	return Ipc{&Loopback{
-		filepath.Join(Dir(), join("A.", suffix)),
+		filepath.Join(goes.Dir.Run, join("A.", suffix)),
 		nil,
 	}}
 }

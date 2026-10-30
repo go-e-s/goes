@@ -6,15 +6,16 @@ package route
 
 import (
 	"context"
-	"net"
 	"net/netip"
 
 	"github.com/platinasystems/goes/v2/pkg/netif"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
 )
 
-func lookupGW(ctx context.Context, arg string) (any, error) {
-	if RouteIface {
+func (rt *route) lookupGW(ctx context.Context, arg string) (
+	any, error,
+) {
+	if rt.flags.Iface {
 		return netif.Named(ctx, arg)
 	}
 	if isNumericAddr(arg) {
@@ -25,7 +26,7 @@ func lookupGW(ctx context.Context, arg string) (any, error) {
 		}
 		return ga, nil
 	}
-	ipas, err := net.DefaultResolver.LookupIPAddr(ctx, arg)
+	ipas, err := rt.r.LookupIPAddr(ctx, arg)
 	if err != nil {
 		return nil, xerrors.Label(err, "gateway", "lookup", arg)
 	}

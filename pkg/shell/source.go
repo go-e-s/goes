@@ -6,21 +6,13 @@ package shell
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 
-	"github.com/platinasystems/goes/v2/pkg/xcontext"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
-
-const SourceUsage xflag.UsageTextTemplate = `
-usage: {{.Name}} FILE
-Import file.
-
-{{flags .}}`
 
 type Source struct{ props *Properties }
 
@@ -34,19 +26,17 @@ func (src Source) Exec(ctx context.Context) error {
 		return err
 	}
 
-	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	flags.SetOutput(xcontext.Value(ctx, &os.Stderr))
-
-	if err = SourceUsage.Parse(flags, args[1:]); err != nil {
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Label = "SOURCE"
+	err = flagset.Parse(args[1:], `
+usage: SOURCE FILE
+Import file.`)
+	if err != nil {
 		return err
-	} else {
-		args = flags.Args()
 	}
 
-	if n := len(args); n == 0 {
+	if args = flagset.Args(); len(args) == 0 {
 		return xerrors.Incomplete("filename")
-	} else if n > 1 {
-		return xerrors.Invalid(args[1])
 	}
 
 	f, err := os.Open(args[0])
@@ -55,12 +45,12 @@ func (src Source) Exec(ctx context.Context) error {
 	}
 	defer f.Close()
 
-	arg0 := filepath.Base(f.Name())
+	bn := filepath.Base(f.Name())
 	args = args[1:]
-	SetReadOnlyValue(Global, "0", arg0)
+	SetReadOnlyValue(Global, "0", bn)
 	SetReadOnlyValue(Global, "#", int64(len(args)))
 	SetReadOnlyArray(Global, "@", args)
-	return xerrors.Label(Shell(ctx, NewInputScript(arg0, f)), arg0)
+	return xerrors.Label(Shell(ctx, NewInputScript(bn, f)), bn)
 }
 
 func (src Source) Format(w fmt.State, verb rune) {

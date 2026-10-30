@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2022-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,15 +7,14 @@ package ipc
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net"
 	"net/rpc"
 	"os"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
 type Connecter interface {
@@ -23,21 +23,20 @@ type Connecter interface {
 
 type Request struct {
 	Connecter
+	In string `flag:"in" usage:"Input FILE or '-' for STDIN."`
 }
 
-func (req Request) Func(ctx context.Context, args []string) error {
-	flags := flag.NewFlagSet("ioc", flag.ContinueOnError)
-	xflag.TemplateUsageIn(flags, `
-usage: {{.Name}} [flags] <host> <command> [<args>]
-Run command on <host>.
-
-{{flags .}}`)
-	in := flags.String("i", "", "Input FILE or '-' for STDIN.")
-	err := flags.Parse(args)
+func (req *Request) Func(ctx context.Context, args []string) error {
+	flagset := goes.NewFlagSet("ioc")
+	flagset.Struct(req)
+	flagset.Label = "IPC"
+	err := flagset.Parse(args[1:], `
+usage: IPC [-flags] <host> <command> [<args>]
+Run command on <host>.`, "\n\n", flagset)
 	if err != nil {
 		return err
 	}
-	args = flags.Args()
+	args = flagset.Args()
 	if len(args) == 0 {
 		return xerrors.Incomplete("host")
 	}
@@ -45,12 +44,12 @@ Run command on <host>.
 	if args = args[1:]; len(args) == 0 {
 		return xerrors.Incomplete("command")
 	}
-	if len(*in) > 0 {
+	if len(req.In) > 0 {
 		var b []byte
-		if *in == "-" {
+		if req.In == "-" {
 			b, err = io.ReadAll(os.Stdin)
 		} else {
-			b, err = os.ReadFile(*in)
+			b, err = os.ReadFile(req.In)
 		}
 		if err != nil {
 			return err

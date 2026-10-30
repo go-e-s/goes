@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -6,88 +7,90 @@ package ndp
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"net"
 	"net/netip"
 	"time"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/netif"
 	"github.com/platinasystems/goes/v2/pkg/netrt"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xnet"
+	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
+	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
 )
 
-const NdpUsage = `
-usage: {{.Name}} [flags] [args]
-Control/diagnose IPv6 neighbor discovery protocol
-{{flags .}}`
+type ndp struct {
+	Interval                 int    `flag:"A" usage:"Repeat show interval (seconds)."`
+	Harmonize                bool   `flag:"H" usage:"Harmonize routing and neighbor tables."`
+	DefIf                    string `flag:"I" usage:"Set, “show” or “delete” default interface."`
+	FlushPrefixes            bool   `flag:"P" usage:"Flush all the entries in the prefix list."`
+	FlushRouters             bool   `flag:"R" usage:"Flush all the entries in the default router list."`
+	ShowCurrent              bool   `flag:"a" usage:"Show current entries."`
+	EraseAll                 bool   `flag:"c" usage:"Erase all entries."`
+	Remove                   string `flag:"d" usage:"Delete specified entry."`
+	File                     string `flag:"f" usage:"Table configuration file."`
+	IfInfo                   string `flag:"i" usage:"View information for the specified interface."`
+	ShowReachability         bool   `flag:"l" usage:"Show link-layer reachability information."`
+	Numeric                  bool   `flag:"n" usage:"Don't resolve numeric addresses to hostnames."`
+	ShowPrefixes             bool   `flag:"p" usage:"Show prefix list."`
+	ShowRouters              bool   `flag:"r" usage:"Show default router list."`
+	Set                      bool   `flag:"s" usage:"Register an NDP entry for a node."`
+	ShowTimestamps           bool   `flag:"t" usage:"Show timestamp for each entry."`
+	ShowExtendedReachability bool   `flag:"x" usage:"Show extended link-layer reachability information."`
+	ShowCryptoAddr           bool   `flag:"w" usage:"Show node's cryptographically generated address."`
 
-var (
-	Ndp_A int
-
-	Ndp_I, Ndp_d, Ndp_f, Ndp_i string
-
-	Ndp_H, Ndp_P, Ndp_R, Ndp_a, Ndp_c, Ndp_l, Ndp_n, Ndp_p, Ndp_r, Ndp_s,
-	Ndp_t, Ndp_x, Ndp_w bool
-)
-
-var NdpFlags = xflag.Labels{
-	{"A", "Repeat show interval (seconds).", &Ndp_A},
-	{"H", "Harmonize routing and neighbor tables.", &Ndp_H},
-	{"I", "Set, “show” or “delete” default interface.", &Ndp_I},
-	{"P", "Flush all the entries in the prefix list.", &Ndp_P},
-	{"R", "Flush all the entries in the default router list.", &Ndp_R},
-	{"a", "Show current entries.", &Ndp_a},
-	{"c", "Erase all entries.", &Ndp_c},
-	{"d", "Delete specified entry.", &Ndp_d},
-	{"f", "Table configuration file.", &Ndp_f},
-	{"i", "View information for the specified interface.", &Ndp_i},
-	{"l", "Show link-layer reachability information.", &Ndp_l},
-	{"n", "Don't resolve numeric addresses to hostnames.", &Ndp_n},
-	{"p", "Show prefix list.", &Ndp_p},
-	{"r", "Show default router list.", &Ndp_r},
-	{"s", "Register an NDP entry for a node.", &Ndp_s},
-	{"t", "Show timestamp for each entry.", &Ndp_t},
-	{"x", "Show extended link-layer reachability information.", &Ndp_x},
-	{"w", "Show node's cryptographically generated address.", &Ndp_w},
+	rc *resolv_conf.ResolvConf
+	r  *net.Resolver
 }
 
-func NDP(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(NdpUsage)
-	err := NdpFlags.Define()
+func Feature(ctx context.Context, args []string) error {
+	var ndp ndp
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Label = "NDP"
+	flagset.Struct(&ndp)
+	err := flagset.Parse(args[1:], `
+usage: NDP [-flags] [args]
+Control/diagnose IPv6 neighbor discovery protocol
+
+`, flagset)
 	if err != nil {
-		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
 		return err
 	}
 
+	if ndp.rc, err = resolv_conf.New(); err != nil {
+		return err
+	}
+	xdns.TLSConfig.InsecureSkipVerify = ndp.rc.Options.Bool["skip"]
+	ndp.r = xdns.NewResolver(ndp.rc.Nameservers...)
+
+	args = flagset.Args()
 	switch {
-	case len(Ndp_f) > 0:
-		err = script()
-	case Ndp_a || Ndp_c:
-		_, err = dump(ctx)
-	case len(Ndp_d) > 0:
-		err = remove()
-	case len(Ndp_i) > 0:
-		err = ifinfo(ctx, Ndp_i)
-	case len(Ndp_I) > 0:
-		err = defif()
-	case Ndp_p:
-		err = prefixes()
-	case Ndp_r:
-		err = routers()
-	case Ndp_s:
-		err = set()
-	case Ndp_H:
-		err = harmonize()
-	case Ndp_P || Ndp_R:
-		err = flush()
+	case len(ndp.File) > 0:
+		err = ndp.script()
+	case ndp.ShowCurrent || ndp.EraseAll:
+		_, err = ndp.dump(ctx)
+	case len(ndp.Remove) > 0:
+		err = ndp.remove()
+	case len(ndp.IfInfo) > 0:
+		err = ndp.ifinfo(ctx, ndp.IfInfo)
+	case len(ndp.DefIf) > 0:
+		err = ndp.defif()
+	case ndp.ShowPrefixes:
+		err = ndp.showPrefixes()
+	case ndp.ShowRouters:
+		err = ndp.showRouters()
+	case ndp.Set:
+		err = ndp.set()
+	case ndp.Harmonize:
+		err = ndp.harmonize()
+	case ndp.FlushPrefixes || ndp.FlushRouters:
+		err = ndp.flush()
 	default:
-		if flag.NArg() == 0 {
-			flag.Usage()
-		} else if ss, err := net.LookupHost(flag.Arg(0)); err != nil {
+		if len(args) == 0 {
+			err = xerrors.Incomplete("host")
+		} else if ss, err := ndp.r.LookupHost(ctx, args[0]); err != nil {
 			return err
 		} else {
 			var as []netip.Addr
@@ -96,13 +99,13 @@ func NDP(ctx context.Context, args []string) error {
 					as = append(as, a)
 				}
 			}
-			_, err = dump(ctx, as...)
+			_, err = ndp.dump(ctx, as...)
 		}
 	}
 	return err
 }
 
-func dump(ctx context.Context, match ...netip.Addr) (int, error) {
+func (ndp *ndp) dump(ctx context.Context, match ...netip.Addr) (int, error) {
 	const heading = `
 Neighbor                                Linklayer Address  Netif Expire    St Flgs Prbs`
 	ismatch := func(netip.Addr) bool { return true }
@@ -122,7 +125,7 @@ Neighbor                                Linklayer Address  Netif Expire    St Fl
 		return 0, xerrors.Mark(err)
 	}
 	defer nder.Close()
-	if !Ndp_t {
+	if !ndp.ShowTimestamps {
 		fmt.Println(heading[1:])
 	}
 	count := 0
@@ -152,13 +155,13 @@ Neighbor                                Linklayer Address  Netif Expire    St Fl
 			dst = dst.WithZone(nif.Name)
 		}
 		name := dst.String()
-		if !Ndp_n {
+		if !ndp.Numeric {
 			l, err := net.LookupAddr(name)
 			if err == nil && len(l) > 0 {
 				name = l[0]
 			}
 		}
-		if Ndp_t {
+		if ndp.ShowTimestamps {
 			fmt.Print(utc.Format("15:04:05.000000"), " ")
 		}
 		fmt.Printf("%-39s ", name)
@@ -189,19 +192,19 @@ Neighbor                                Linklayer Address  Netif Expire    St Fl
 	return count, err
 }
 
-func defif() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) defif() error {
+	return xerrors.Unsupported("default-interface")
 }
 
-func flush() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) flush() error {
+	return xerrors.Unsupported("flush")
 }
 
-func harmonize() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) harmonize() error {
+	return xerrors.Unsupported("harmonize")
 }
 
-func ifinfo(ctx context.Context, ifname string) error {
+func (ndp *ndp) ifinfo(ctx context.Context, ifname string) error {
 	fmt.Printf("linkmtu=%d, ", 1500)
 	fmt.Printf("curhlim=%d, ", 0)
 	fmt.Printf("basereachable=%v, ", 0*time.Microsecond)
@@ -211,22 +214,22 @@ func ifinfo(ctx context.Context, ifname string) error {
 	return nil
 }
 
-func prefixes() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) remove() error {
+	return xerrors.Unsupported("remove")
 }
 
-func remove() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) showPrefixes() error {
+	return xerrors.Unsupported("show-prefixes")
 }
 
-func routers() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) showRouters() error {
+	return xerrors.Unsupported("show-routers")
 }
 
-func script() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) script() error {
+	return xerrors.Unsupported("script")
 }
 
-func set() error {
-	return xerrors.ErrUnsupported
+func (ndp *ndp) set() error {
+	return xerrors.Unsupported("set")
 }

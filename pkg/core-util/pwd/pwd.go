@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -8,35 +9,33 @@ package pwd
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/xflag"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"golang.org/x/sys/unix"
 )
 
-const PwdUsage = `
-usage: {{.Name}} [flags]
+func Feature(ctx context.Context, args []string) error {
+	var flags struct {
+		Logical bool `flag:"L" usage:"Display the logical current working directory."`
+	}
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.Label = "PWD"
+	err := flagset.Parse(args[1:], `
+usage: PWD [-flags]
+Print working directory.
 
-{{flags .}}`
-
-var Pwd_L bool
-
-var PwdFlags = xflag.Labels{
-	{"L", "Display the logical current working directory.", &Pwd_L},
-}
-
-func Pwd(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(PwdUsage)
-	err := PwdFlags.Define()
+`, flagset)
 	if err != nil {
 		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
 	}
-	if Pwd_L {
+
+	args = flagset.Args()
+
+	if flags.Logical {
 		if wd := os.Getenv("PWD"); strings.HasPrefix(wd, "/") {
 			if wdi, wde := os.Stat(wd); wde == nil {
 				if doti, dote := os.Stat("."); dote == nil {

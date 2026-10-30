@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -24,25 +25,26 @@ import (
 	"github.com/platinasystems/goes/v2/pkg/core-util/stty"
 	"github.com/platinasystems/goes/v2/pkg/core-util/sync"
 	"github.com/platinasystems/goes/v2/pkg/core-util/uptime"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 )
 
-var Features = map[string]any{
-	"cat":      cat.Cat,
-	"chmod":    chmod.Chmod,
-	"cp":       cp.Cp,
-	"echo":     echo.Echo,
-	"env":      env.Env,
-	"hostname": hostname.Hostname,
-	"id":       id.Id,
-	"kill":     kill.Kill,
-	"ln":       ln.Ln,
-	"ls":       ls.Ls,
-	"mkdir":    mkdir.Mkdir,
-	"mknod":    mknod.Mknod,
-	"pwd":      pwd.Pwd,
-	"rm":       rm.Rm,
-	"sleep":    sleep.Sleep,
-	"stty":     stty.Stty,
-	"sync":     sync.Sync,
-	"uptime":   uptime.Uptime,
+func InstallFeatures() {
+	goes.Features["cat"] = cat.Feature
+	goes.Features["chmod"] = chmod.Feature
+	goes.Features["cp"] = cp.Feature
+	goes.Features["echo"] = echo.Feature
+	goes.Features["env"] = env.Feature
+	goes.Features["hostname"] = hostname.Feature
+	goes.Features["id"] = id.Feature
+	goes.Features["kill"] = kill.Feature
+	goes.Features["ln"] = ln.Feature
+	goes.Features["ls"] = ls.Feature
+	goes.Features["mkdir"] = mkdir.Feature
+	goes.Features["mknod"] = mknod.Feature
+	goes.Features["pwd"] = pwd.Feature
+	goes.Features["rm"] = rm.Feature
+	goes.Features["sleep"] = sleep.Feature
+	goes.Features["stty"] = stty.Feature
+	goes.Features["sync"] = sync.Feature
+	goes.Features["uptime"] = uptime.Feature
 }

@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -16,44 +17,11 @@ import (
 	"github.com/platinasystems/goes/v2/pkg/netif"
 	"github.com/platinasystems/goes/v2/pkg/netrt"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xnet"
 	"golang.org/x/sys/unix"
 )
 
-var Features = map[string]any{
-	string(Add):     Add.op,
-	string(Change):  Change.op,
-	string(Delete):  Delete.op,
-	string(Flush):   flush,
-	string(Get):     Get.op,
-	string(Monitor): monitor,
-}
-
-var Usage = map[Route]string{
-	Add: `
-usage: {{.Name}} [flags] <destination> <gateway> [mask]
-Add a route.
-
-{{flags .}}`,
-	Change: `
-usage: {{.Name}} [flags] <destination> <gateway> [mask]
-Change aspects of a route (such as its gateway).
-
-{{flags .}}`,
-	Delete: `
-usage: {{.Name}} [flags] <destination>
-Delete specific route.
-
-{{flags .}}`,
-	Flush: FlushUsage,
-	Get: `
-usage: {{.Name}} [flags] <destination>
-Lookup and display the route for a destination.
-
-{{flags .}}`,
-	Monitor: MonitorUsage,
-}
+var Commands = []string{"add", "change", "delete", "flush", "get", "monitor"}
 
 type gwflag struct {
 	rtf  uint
@@ -68,19 +36,17 @@ type gwmetric struct {
 	dsc  string
 }
 
-var GatewayFlags = xflag.Labels{
-	{"flags", "A comma separated list." + gwFlags, &RouteFlags},
-	{"genmask", "Generate netmask.", &RouteGenMask},
-	{"ifa", "A MAC address of a point-to-point peer?", &RouteIfa},
-	{"iface", "Inticates <gateway> is point-to-point interface.",
-		&RouteIface},
-	{"interface", "aka -iface", &RouteIface},
-	{"ifp", "A point-to-point peer interface and MAC.", &RouteIfp},
-	{"metrics", "A comma separated NAME=VALUE." + gwMetrics,
-		&RouteMetrics},
+type gatewayFlags struct {
+	Flags   string `flag:"flags" usage:"A comma separated list."`
+	GenMask bool   `flag:"genmask" usage:"Generate netmask."`
+	IFA     string `flag:"ifa" usage:"A MAC address of a point-to-point peer."`
+	IFP     string `flag:"ifp" usage:"A point-to-point peer interface and MAC."`
+	Metrics string `flag:"metrics" usage:"A comma separated NAME=VALUE."`
 }
 
-func (rt Route) req(
+func (gwf *gatewayFlags) init() {}
+
+func (rt *route) req(
 	ctx context.Context,
 	fib int,
 	dst netip.Prefix,
@@ -88,22 +54,22 @@ func (rt Route) req(
 ) (netrt.Rt, error) {
 	msg := netrt.NewRtMsg()
 	rtm := netrt.PointerRtMsghdr2(msg)
-	switch rt {
-	case Add, Change:
+	switch rt.cmd {
+	case "add", "change":
 		if gw == nil {
 			return nil, xerrors.Incomplete("gateway")
 		}
-		switch rt {
-		case Add:
+		switch rt.cmd {
+		case "add":
 			rtm.Type = unix.RTM_ADD
-		case Change:
+		case "change":
 			rtm.Type = unix.RTM_CHANGE
 		}
 		integer.Set(&rtm.Flags, unix.RTF_UP)
 		if dst.Bits() == dst.Addr().BitLen() {
 			integer.Set(&rtm.Flags, unix.RTF_HOST)
 		}
-		ff := strings.Split(RouteFlags, ",")
+		ff := strings.Split(rt.flags.gw.Flags, ",")
 		for _, name := range ff {
 			if val, ok := gwFlagValues[name]; ok {
 				integer.Set(&rtm.Flags, val)
@@ -111,15 +77,15 @@ func (rt Route) req(
 				integer.Reset(&rtm.Flags, val)
 			}
 		}
-		metrics := strings.Split(RouteMetrics, ",")
+		metrics := strings.Split(rt.flags.gw.Metrics, ",")
 		rtmmetrics(rtm, metrics)
-	case Delete:
+	case "delete":
 		rtm.Type = unix.RTM_DELETE
 		rtmdel(rtm)
-	case Get:
+	case "get":
 		rtm.Type = unix.RTM_GET
 	default:
-		return nil, xerrors.Invalid("command", string(rt))
+		return nil, xerrors.Invalid(rt.cmd)
 	}
 	msg = xnet.SAAppend(msg, dst.Addr())
 	rtm = netrt.PointerRtMsghdr2(msg)
@@ -163,13 +129,13 @@ func (rt Route) req(
 		rtm = netrt.PointerRtMsghdr2(msg)
 		integer.Set(&rtm.Addrs, 1<<unix.RTAX_NETMASK)
 	}
-	if RouteGenMask {
+	if rt.flags.gw.GenMask {
 		// FIXME e.g. 255.255.255.255 ?
 	}
-	if len(RouteIfp) > 0 {
+	if len(rt.flags.gw.IFP) > 0 {
 		// FIXME e.g. eth0:1.2.3.4.5.6 ?
 	}
-	if len(RouteIfa) > 0 {
+	if len(rt.flags.gw.IFA) > 0 {
 		// FIXME e.g. 1.2.3.4.5.6 ?
 	}
 	return netrt.Request(msg, fib)

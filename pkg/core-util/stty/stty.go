@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -8,12 +9,11 @@ package stty
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/xflag"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"golang.org/x/term"
 )
 
@@ -27,36 +27,31 @@ type namedFlag struct {
 	flag uint64
 }
 
-const SttyUsage = `
-usage: {{.Name}} [flags] [setting(s)]
-Change and print terminal line settings.
-` + Settings
-
-var (
-	Stty_a,
-	Stty_g bool
-	Stty_f string
-)
-
-var SttyFlags = xflag.Labels{
-	{"a", "Display all settings.", &Stty_a},
-	{"f", "Usage named TTY instead of stdin", &Stty_f},
-	{"g", "Display restore settings.", &Stty_g},
-}
-
 var tty = os.Stdin
 
-func Stty(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(SttyUsage)
-	err := SttyFlags.Define()
+func Feature(ctx context.Context, args []string) error {
+	var flags struct {
+		All bool   `flag:"a" usage:"Display all settings."`
+		TTY string `flag:"f" usage:"Usage named TTY instead of stdin."`
+		G   bool   `flag:"g" usage:"Display restore settings."`
+	}
+
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&flags)
+	flagset.Label = "STTY"
+	err := flagset.Parse(args[1:], `
+usage: STTY [-flags] [setting(s)]
+Change and print terminal line settings.
+`, flagset, Settings)
 	if err != nil {
 		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
 	}
-	if len(Stty_f) > 0 {
+
+	args = flagset.Args()
+
+	if len(flags.TTY) > 0 {
 		var err error
-		tty, err = os.Open(Stty_f)
+		tty, err = os.Open(flags.TTY)
 		if err != nil {
 			return err
 		}
@@ -68,23 +63,23 @@ func Stty(ctx context.Context, args []string) error {
 	if err = get(); err != nil {
 		return err
 	}
-	if Stty_g {
+	if flags.G {
 		printRestoration()
 	}
-	if args = flag.Args(); len(args) != 0 {
+	if len(args) != 0 {
 		if err = set(args); err != nil {
 			return err
 		}
 	}
-	if !Stty_g {
-		err = printSettings()
+	if !flags.G {
+		err = printSettings(flags.All)
 	}
 	return err
 }
 
-func printSettings() error {
+func printSettings(all bool) error {
 	fmt.Print("speed ", baud(), " baud")
-	if Stty_a {
+	if all {
 		w, h, err := term.GetSize(int(tty.Fd()))
 		if err != nil {
 			return err
@@ -92,18 +87,17 @@ func printSettings() error {
 		fmt.Print("; rows ", h, "; columns ", w)
 	}
 	fmt.Println(";")
-	printFlags("lflags:", getLflag(), namedLFlags)
-	printFlags("iflags:", getIflag(), namedIFlags)
-	printFlags("oflags:", getOflag(), namedOFlags)
-	printFlags("cflags:", getCflag(), namedCFlags)
-	printChars("cchars:", getCc())
+	printFlags("lflags:", getLflag(), namedLFlags, all)
+	printFlags("iflags:", getIflag(), namedIFlags, all)
+	printFlags("oflags:", getOflag(), namedOFlags, all)
+	printFlags("cflags:", getCflag(), namedCFlags, all)
+	if all {
+		printChars("cchars:", getCc())
+	}
 	return nil
 }
 
 func printChars(heading string, cc []uint8) {
-	if !Stty_a {
-		return
-	}
 	fmt.Print(heading)
 	n := len(heading)
 	indent := strings.Repeat(" ", n)
@@ -135,23 +129,29 @@ func printChars(heading string, cc []uint8) {
 	fmt.Println()
 }
 
-func printFlags(heading string, flags uint64, namedFlags []namedFlag) {
+func printFlags(
+	heading string,
+	flags uint64,
+	namedFlags []namedFlag,
+	all bool,
+) {
 	indent := strings.Repeat(" ", len(heading))
-	if flags == 0 && !Stty_a {
+	if flags == 0 && !all {
 		return
 	}
 	fmt.Print(heading)
 	n := len(heading)
 	if heading == "cflags:" {
-		csn, _ := fmt.Print(" ", getCSize())
-		n += csn
+		s := getCSize()
+		fmt.Print(" ", s)
+		n += 1 + len(s)
 	}
 	s := new(strings.Builder)
 	for _, entry := range namedFlags {
 		s.Reset()
 		if flags&entry.flag == entry.flag {
 			fmt.Fprint(s, " ", entry.name)
-		} else if Stty_a {
+		} else if all {
 			fmt.Fprint(s, " -", entry.name)
 		} else {
 			continue

@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -7,7 +8,6 @@ package im
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -17,10 +17,10 @@ import (
 	"sync"
 
 	"github.com/platinasystems/goes/v2/pkg/clio"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
-	"github.com/platinasystems/goes/v2/pkg/xmain"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsdoh"
+	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
+	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
 )
 
 const Help = `
@@ -37,20 +37,15 @@ or without argument(s), send subsequent, non-blank entries.
 	im>
 `
 
-const DefaultImPort = 8004
+const ImPort = 8004
 const ImPrompt = "im> "
 
-const ImUsage = `
-usage: {{.Name}} [flags] [interface]
-Instant Messaging over named or all interface(s).
-
-{{flags .}}`
-
-var im = struct {
+type im struct {
 	sync.Mutex
 	clio *clio.CLIO
-	port uint16
 	udp  *net.UDPConn
+	rc   *resolv_conf.ResolvConf
+	r    *net.Resolver
 
 	last struct {
 		name string
@@ -59,33 +54,36 @@ var im = struct {
 
 	name  map[netip.AddrPort]string
 	named map[string]netip.AddrPort
-}{
-	port: DefaultImPort,
+
+	// flags
+	Port int `flag:"p" usage:"Instant Messaging Port."`
 }
 
-var resolver *net.Resolver
+func Feature(ctx context.Context, args []string) error {
+	im := im{
+		Port: ImPort,
+	}
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Label = "IM"
+	flagset.Struct(&im)
+	err := flagset.Parse(args[1:], `
+usage: IM [-flags] [interface]
+Instant Messaging over named or all interface(s).
 
-var ImFlags = xflag.Labels{
-	xmain.ConfigFlag,
-	xdnsdoh.ConfigFlag,
-	{"p", "Instant Messaging Port.", &im.port},
-}
-
-func InstantMessaging(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(ImUsage)
-	err := ImFlags.Define()
+`, flagset)
 	if err != nil {
 		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
 	}
 
-	if resolver, err = xdnsdoh.Resolver(); err != nil {
+	if im.rc, err = resolv_conf.New(); err != nil {
 		return err
 	}
+	xdns.TLSConfig.InsecureSkipVerify = im.rc.Options.Bool["skip"]
+	im.r = xdns.NewResolver(im.rc.Nameservers...)
 
-	lnudp := &net.UDPAddr{Port: int(im.port)}
-	if args = flag.CommandLine.Args(); len(args) > 0 {
+	lnudp := &net.UDPAddr{Port: int(im.Port)}
+
+	if args = flagset.Args(); len(args) > 0 {
 		nif, err := net.InterfaceByName(args[0])
 		if err != nil {
 			return err
@@ -129,7 +127,7 @@ func InstantMessaging(ctx context.Context, args []string) error {
 	im.name = make(map[netip.AddrPort]string)
 	im.named = make(map[string]netip.AddrPort)
 
-	wg.Go(func() { imRx(ctx) })
+	wg.Go(func() { im.Rx(ctx) })
 
 	var aps []netip.AddrPort
 	for err == nil && ctx.Err() == nil {
@@ -145,12 +143,12 @@ func InstantMessaging(ctx context.Context, args []string) error {
 		} else if s == "?" || s == "h" || s == "help" {
 			fmt.Fprint(im.clio, Help[1:])
 		} else if len(aps) > 0 {
-			err = imTx(s, aps)
-		} else if aps, s, err = imTo(ctx, s); err != nil {
+			err = im.Tx(s, aps)
+		} else if aps, s, err = im.To(ctx, s); err != nil {
 			fmt.Fprintln(im.clio, err)
 			err = nil
 		} else if len(s) > 0 {
-			err = imTx(s, aps)
+			err = im.Tx(s, aps)
 			aps = aps[:0]
 			im.clio.SetPrompt(ImPrompt)
 		}
@@ -158,17 +156,17 @@ func InstantMessaging(ctx context.Context, args []string) error {
 	return xerrors.Suppress(err, io.EOF)
 }
 
-func imName(ctx context.Context, ap netip.AddrPort) string {
+func (im *im) Name(ctx context.Context, ap netip.AddrPort) string {
 	im.Lock()
 	defer im.Unlock()
 	if name, ok := im.name[ap]; ok {
 		return name
 	}
-	names, err := resolver.LookupAddr(ctx, ap.Addr().String())
+	names, err := im.r.LookupAddr(ctx, ap.Addr().String())
 	if err != nil {
 		return ap.String()
 	}
-	s := imShortName(names[0])
+	s := im.ShortName(names[0])
 	im.name[ap] = s
 	im.named[s] = ap
 	im.last.name = s
@@ -176,7 +174,7 @@ func imName(ctx context.Context, ap netip.AddrPort) string {
 	return s
 }
 
-func imRx(ctx context.Context) {
+func (im *im) Rx(ctx context.Context) {
 	b := make([]byte, 4<<10)
 	for ctx.Err() == nil {
 		n, ap, err := im.udp.ReadFromUDPAddrPort(b)
@@ -186,18 +184,18 @@ func imRx(ctx context.Context) {
 			}
 			break
 		}
-		im.clio.Interject(imName(ctx, ap), ": ", b[:n])
+		im.clio.Interject(im.Name(ctx, ap), ": ", b[:n])
 	}
 }
 
-func imShortName(name string) string {
+func (im *im) ShortName(name string) string {
 	if i := strings.Index(name, "."); i > 0 {
 		name = name[:i]
 	}
 	return name
 }
 
-func imTo(ctx context.Context, s string) (
+func (im *im) To(ctx context.Context, s string) (
 	aps []netip.AddrPort, rem string, err error,
 ) {
 	var prompt strings.Builder
@@ -236,28 +234,28 @@ func imTo(ctx context.Context, s string) (
 			fmt.Fprint(&prompt, dst)
 			continue
 		}
-		p := im.port
+		p := im.Port
 		hs, ps, se := net.SplitHostPort(dst)
 		if se != nil {
 			hs = dst
 		} else {
-			hs = xdnsdoh.FQDN(hs)
+			hs = im.rc.FQDN(hs)[0]
 			pi, pe := net.DefaultResolver.LookupPort(ctx, "udp", ps)
 			if pe != nil {
 				if _, err = fmt.Sscan(ps, &pi); pe != nil {
 					return
 				}
 			}
-			p = uint16(pi)
+			p = pi
 		}
 		var found []netip.Addr
-		found, err = resolver.LookupNetIP(ctx, "udp", hs)
+		found, err = im.r.LookupNetIP(ctx, "udp", hs)
 		if err != nil {
 			return
 		}
-		ap := netip.AddrPortFrom(found[0], p)
+		ap := netip.AddrPortFrom(found[0], uint16(p))
 		aps = append(aps, ap)
-		hs = imShortName(hs)
+		hs = im.ShortName(hs)
 		im.name[ap] = hs
 		im.named[hs] = ap
 		fmt.Fprint(&prompt, hs)
@@ -267,7 +265,7 @@ func imTo(ctx context.Context, s string) (
 	return
 }
 
-func imTx(s string, aps []netip.AddrPort) error {
+func (im *im) Tx(s string, aps []netip.AddrPort) error {
 	for _, ap := range aps {
 		_, err := im.udp.WriteToUDPAddrPort([]byte(s), ap)
 		if err != nil {

@@ -40,17 +40,26 @@ func BenchmarkMsgChan(b *testing.B) {
 			wg.Go(func() {
 				var got, want uint32
 				for m := range ch {
-					got = Uint32(m.Data)
-					mp.Put(m)
-					if got > want {
-						dropped = got - want
+					_, err := ByteOrderRemove(m.Data, &got)
+					if err != nil {
+						b.Error(err)
+					} else {
+						mp.Put(m)
+						if got > want {
+							dropped = got - want
+						}
+						want = got + 1
 					}
-					want = got + 1
 				}
 			})
 			for i := uint32(0); b.Loop(); i++ {
+				var err error
 				m := mp.Get()
-				Encode32(m.Data, i)
+				m.Data, err = ByteOrderAppend(m.Data[:0], i)
+				if err != nil {
+					b.Error(err)
+					break
+				}
 				ch <- m
 			}
 			close(ch)
@@ -124,18 +133,26 @@ func benchmarkMsgService(
 			wg.Go(func() {
 				var got, want uint32
 				for m := range rch {
-					got = Uint32(m.Data)
+					_, err := ByteOrderRemove(m.Data, &got)
 					mp.Put(m)
-					if got > want {
+					if err != nil {
+						b.Error(err)
+						return
+					} else if got > want {
 						dropped = got - want
+					} else {
+						want = got + 1
 					}
-					want = got + 1
 				}
 			})
 
 			for i := uint32(0); b.Loop(); i++ {
 				m := mp.Get()
-				Encode32(m.Data, i)
+				m.Data, err = ByteOrderAppend(m.Data[:0], i)
+				if err != nil {
+					b.Error(err)
+					break
+				}
 				sch <- m
 			}
 

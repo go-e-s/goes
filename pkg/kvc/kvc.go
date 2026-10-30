@@ -12,17 +12,21 @@ import (
 	"os"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type ProcKeyVals = func(int, string, []string) error
 type Split = func(string) []string
 
-var DefaultSplit = func(s string) []string {
+// Returns [strings.Fields] of space trimmed lines that begin with a letter.
+func DefaultSplit(s string) []string {
 	s = strings.TrimSpace(s)
-	if len(s) == 0 || !unicode.IsLetter([]rune(s)[0]) {
-		return nil
+	if len(s) > 0 {
+		if r, _ := utf8.DecodeRuneInString(s); unicode.IsLetter(r) {
+			return strings.Fields(s)
+		}
 	}
-	return strings.Fields(s)
+	return nil
 }
 
 // Range calls “split” or, if that's nil, [DefaultSplit]

@@ -1,6 +1,6 @@
 module github.com/platinasystems/goes/v2
 
-go 1.25.0
+go 1.27.0
 
 require (
 	github.com/creack/pty v1.1.18
@@ -8,16 +8,9 @@ require (
 	golang.org/x/net v0.42.0
 	golang.org/x/sys v0.36.0
 	golang.org/x/term v0.35.0
-	golang/buildid v1.19.1+incompatible
 )
 
 require (
 	github.com/google/uuid v1.3.0 // indirect
 	golang.org/x/sync v0.3.0 // indirect
-	golang/xcoff v1.19.1+incompatible // indirect
-)
-
-replace (
-	golang/buildid v1.19.1+incompatible => ./golang/buildid
-	golang/xcoff v1.19.1+incompatible => ./golang/xcoff
 )

@@ -74,7 +74,7 @@ func Tabulate[T any](pgsz *PageSize, items []T) (width uint, tbl [][]T) {
 	if tlines*tcols < n {
 		tlines += 1
 	}
-	fmt.Print("tcols, tlines: ", tcols, ", ", tlines, "\n")
+	// fmt.Print("tcols, tlines: ", tcols, ", ", tlines, "\n")
 
 	// tabulate fit items
 	for line := uint(0); line < tlines; line++ {

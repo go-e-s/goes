@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -7,66 +8,58 @@ package cp
 import (
 	"context"
 	"errors"
-	"flag"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-const CpUsage = `
-usage: {{.Name}} [flags] [-T] <source> <destination>
-       {{.Name}} [flags] <source>... <directory>
-       {{.Name}} [flags] -t <directory> <source>...
-Copy source to destination, or multiple source(s) to a directory.
-
-{{flags .}}`
-
-var (
-	Cp_T,
-	Cp_v bool
-	Cp_t string
-)
-
-var CpFlags = xflag.Labels{
-	{"T", "Treat destination as a normal file.", &Cp_T},
-	{"t", "Copy all sources to directory.", &Cp_t},
-	{"v", "Verbose logging.", &Cp_v},
+type cp struct {
+	IsFile bool   `flag:"T" usage:"Treat destination as a normal file."`
+	Dir    string `flag:"t" usage:"Copy all sources to directory."`
 }
 
-func Cp(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(CpUsage)
-	err := CpFlags.Define()
+func Feature(ctx context.Context, args []string) error {
+	var cp cp
+
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&cp)
+	flagset.Label = "CP"
+	err := flagset.Parse(args[1:], `
+usage: CP [-v] [-T] <source> <destination>
+       CP [-v] <source>... <directory>
+       CP [-v] -t <directory> <source>...
+Copy source to destination, or multiple source(s) to a directory.
+
+`, flagset)
 	if err != nil {
 		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
 	}
+	args = flagset.Args()
 
-	args = flag.Args()
-
-	if Cp_T {
+	if cp.IsFile {
 		switch len(args) {
 		case 0:
 			err = xerrors.Incomplete("source")
 		case 1:
 			err = xerrors.Incomplete("destination")
 		case 2:
-			err = cp(args[0], args[1])
+			err = cp.cp(args[0], args[1])
 		default:
 			err = xerrors.Invalid(args[2:])
 		}
-	} else if len(Cp_t) > 0 {
+	} else if len(cp.Dir) > 0 {
 		if len(args) == 0 {
 			err = xerrors.Incomplete("source")
-		} else if err = chkdir(Cp_t); err == nil {
+		} else if err = chkdir(cp.Dir); err == nil {
 			for _, source := range args {
-				dest := filepath.Join(Cp_t, filepath.Base(source))
-				if err = cp(source, dest); err != nil {
+				base := filepath.Base(source)
+				dest := filepath.Join(cp.Dir, base)
+				err = cp.cp(source, dest)
+				if err != nil {
 					break
 				}
 			}
@@ -78,18 +71,20 @@ func Cp(ctx context.Context, args []string) error {
 		case 1:
 			var wd string
 			if wd, err = os.Getwd(); err == nil {
-				dest := filepath.Join(wd, filepath.Base(args[0]))
-				err = cp(args[0], dest)
+				base := filepath.Base(args[0])
+				dest := filepath.Join(wd, base)
+				err = cp.cp(args[0], dest)
 			}
 		case 2:
-			err = cp(args[0], args[1])
+			err = cp.cp(args[0], args[1])
 		default:
 			dir := args[len(args)-1]
 			if err = chkdir(dir); err == nil {
 				for _, t := range args[:len(args)-1] {
 					b := filepath.Base(t)
 					l := filepath.Join(dir, b)
-					if err = cp(t, l); err != nil {
+					err = cp.cp(t, l)
+					if err != nil {
 						break
 					}
 				}
@@ -99,7 +94,7 @@ func Cp(ctx context.Context, args []string) error {
 	return err
 }
 
-func cp(source, dest string) error {
+func (cp *cp) cp(source, dest string) error {
 	var w io.WriteCloser
 	var i fs.FileInfo
 	r, err := os.Open(source)
@@ -115,8 +110,8 @@ func cp(source, dest string) error {
 	}
 	if err == nil {
 		defer w.Close()
-		if _, err = io.Copy(w, r); err == nil && Cp_v {
-			fmt.Println("Copied", source, "to", dest)
+		if _, err = io.Copy(w, r); err == nil {
+			goes.Verbose.Println("Copied", source, "to", dest)
 		}
 	}
 	return err

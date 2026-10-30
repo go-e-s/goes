@@ -1,4 +1,5 @@
-// Copyright © 2024 Platina Systems, Inc. All rights reserved.
+// Copyright © 2026 Tom Grennan. All rights reserved.
+// Copyright © 2024-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
 
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsmessage"
 )
@@ -264,11 +266,9 @@ func Include(ctx context.Context, origin, fn string) error {
 	return nil
 }
 
-func Server(ctx context.Context, verbose interface {
-	Print(...any)
-}) {
-	verbose.Print("start")
-	defer verbose.Print("stopped")
+func Server(ctx context.Context) {
+	goes.Trace.Println("start")
+	defer goes.Trace.Println("stopped")
 	for {
 		select {
 		case <-ctx.Done():

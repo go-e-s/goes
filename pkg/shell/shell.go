@@ -19,76 +19,32 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xcontext"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 )
 
-const Elipsis = "…"
-
-const ShellUsage xflag.UsageTextTemplate = `
-usage: {{.Name}} [flags] [command_file [argument...]]
-       {{.Name}} -c [flags] “command_string” [command_name [argument...]]
-       {{.Name}} -i [flags] 2>“file”
-       {{.Name}} -s [flags] [argument...]
-POSIX-compliant command line interpreter.
-
-{{flags .}}`
-
-var (
-	Shell_c,
-	Shell_i,
-	Shell_s bool
-)
-
-var (
-	Shell_a,
-	Shell_C,
-	Shell_e,
-	Shell_f,
-	Shell_I,
-	Shell_m,
-	Shell_n,
-	Shell_u,
-	Shell_v,
-	Shell_x bool
-)
-
-var FlagLabels = xflag.Labels{
-	{"c", `
-Read commands from first operand instead of standard input.
-Special parameter 0 will be set from the “command_name” operand
-and the positional parameters ($1, $2, etc.)  set from the
-remaining argument operands.`[1:], &Shell_c},
-	{"i", `
-Force the shell to behave interactively,
-even if stdin or stderr isn't a terminal.`[1:], &Shell_i},
-	{"s", `
-Read commands from stdin sfter setting positional arguments.`[1:], &Shell_s},
-	{"a", "Export all variables assigned to.", &Shell_a},
-	{"C", `Don't overwrite existing files with “>”.`, &Shell_C},
-	{"e", `
-If not interactive, exit immediately if any untested command fails.
-The exit status of a command is considered to be explicitly tested
-if the command is used to control an if, elif, while, or until;
-or if the command is the left hand operand of an “&&” or “||”
-operator.`[1:], &Shell_e},
-	{"f", "Disable pathname expansion.", &Shell_f},
-	{"I", "Ignore EOF's from input when interactive.", &Shell_I},
-	{"m", `
-Turn on job control.
-(set automatically when interactive)`[1:], &Shell_m},
-	{"n", `
-Dry-run, read and parse commands but do not execute them.`[1:], &Shell_n},
-	{"u", `
-Write a message to standard error when attempting to expand
-a variable that is not set, and if the shell is not interactive,
-exit immediately.`[1:], &Shell_u},
-	{"v", `
-The shell writes its input to standard error as it is read.`[1:], &Shell_v},
-	{"x", `
-Write each command to standard error (preceded by a ‘+ ’)
-before it is executed.`[1:], &Shell_x},
+var Flags struct {
+	// Special parameter 0 will be set from the “command_name” operand
+	// and the positional parameters ($1, $2, etc.)  set from the
+	// remaining argument operands.
+	Command     bool `flag:"c" usage:"Read commands from first operand instead of standard input."`
+	Interactive bool `flag:"i" usage:"Interactive even if stdin or stderr isn't a terminal.`
+	StdInScript bool `flag:"s"usage:"Read commands from stdin after setting positional arguments."`
+	ExportAll   bool `flag:"a", "Export all variables assigned to."`
+	NoOverwrite bool `flag:"C" usage:"Redirect won't overwrite existing files.”`
+	// The exit status of a command is considered to be explicitly tested
+	// if the command is used to control an if, elif, while, or until; or
+	// if the command is the left hand operand of an “&&” or “||”
+	// operator.
+	ExitOnError    bool `flag:"e" usage:"If not interactive, exit immediately if any untested command fails."`
+	DontExpandPath bool `flag:"f" usage:"Disable pathname expansion."`
+	IgnoreEOF      bool `flag:"I" usage:"Ignore EOF's from input when interactive."`
+	WithJobControl bool `flag:"m" usage:"Script with job control."`
+	DryRun         bool `flag:"n" usage:"Dry-run, read and parse commands but don't execute."`
+	ExitOnUnsetVar bool `flag:"u" usage:"Error on expand of unset var."`
+	CopyInput      bool `flag:"v" usage:"Copy input to standard error as it is read."`
+	Trace          bool `flag:"x" usage:"Trace commands to stderr preceded by a ‘+ ’."`
 }
 
 var CurrentUser *user.User
@@ -124,23 +80,20 @@ func AutoCompleteCallback(s string, i int, r rune) (string, int, bool) {
 func Feature(ctx context.Context, args []string) error {
 	var input *Input
 
-	arg0 := "goesh" // FIXME
-	flags := flag.NewFlagSet(arg0, flag.ContinueOnError)
-	flags.SetOutput(xcontext.Value(ctx, &os.Stderr))
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&Flags)
+	flagset.Label = "SHELL"
+	err := flagset.Parse(args[1:], `
+usage: SHELL [-flags] [command_file [argument...]]
+       SHELL -c [-flags] “command_string” [command_name [argument...]]
+       SHELL -i [-flags] 2>“file”
+       SHELL -s [-flags] [argument...]
+POSIX-compliant command line interpreter.`, "\n\n", flagset)
+	if err != nil {
+		return err
+	}
 
-	err := FlagLabels.DefineIn(flags)
-	if err != nil {
-		return err
-	}
-	err = ShellUsage.Parse(flags, args)
-	if err != nil {
-		return err
-	} else {
-		args = flags.Args()
-	}
-	if Shell_x {
-		Trace.SetOutput(os.Stdout)
-	}
+	args = flagset.Args()
 
 	Env = make(Parms)
 	for _, keqv := range os.Environ() {
@@ -155,6 +108,7 @@ func Feature(ctx context.Context, args []string) error {
 	if CurrentUser, err = user.Current(); err != nil {
 		return err
 	}
+
 	wd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -178,7 +132,7 @@ func Feature(ctx context.Context, args []string) error {
 	}
 
 	switch {
-	case Shell_c:
+	case Flags.Command:
 		if len(args) == 0 {
 			return xerrors.Incomplete("command_string")
 		}
@@ -189,36 +143,41 @@ func Feature(ctx context.Context, args []string) error {
 		}
 		SetReadOnlyValue(Global, "0", arg0)
 		input = NewInputScript(arg0, r)
-	case Shell_i:
-		Shell_e = false
+	case Flags.Interactive:
+		Flags.ExitOnError = false
 		input = NewInputTerminal()
 	case len(args) > 0:
-		f, err := os.Open(args[0])
-		if err != nil {
+		if args[0] == "-" {
+			SetReadOnlyValue(Global, "0", args[0])
+			input = NewInputScript("", os.Stdin)
+		} else if f, err := os.Open(args[0]); err != nil {
 			return err
+		} else {
+			defer f.Close()
+			arg0 := filepath.Base(f.Name())
+			args = args[1:]
+			SetReadOnlyValue(Global, "0", arg0)
+			input = NewInputScript(arg0, f)
 		}
-		defer f.Close()
-		arg0 := filepath.Base(f.Name())
-		args = args[1:]
-		SetReadOnlyValue(Global, "0", arg0)
-		SetReadOnlyValue(Global, "#", int64(len(args)))
-		SetReadOnlyArray(Global, "@", args)
-		input = NewInputScript(arg0, f)
-	case FileIsTerminal(os.Stdin) && FileIsTerminal(os.Stderr):
-		Shell_e = false
+	case FileIsTerminal(os.Stdin):
+		Flags.ExitOnError = false
+		SetReadOnlyValue(Global, "0", "sh")
 		input = NewInputTerminal()
 		defer fmt.Println()
-	case Shell_s:
+	case Flags.StdInScript:
 		fallthrough
 	default:
+		SetReadOnlyValue(Global, "0", "-")
 		input = NewInputScript("", os.Stdin)
 	}
 	defer WG.Wait()
+	SetReadOnlyValue(Global, "#", int64(len(args)))
+	SetReadOnlyArray(Global, "@", args)
 	return Shell(ctx, input)
 }
 
 func Shell(ctx context.Context, input *Input) error {
-	stderr := xcontext.Value(ctx, &os.Stderr)
+	stderr := xcontext.Stderr(ctx)
 	parms := xcontext.Value(ctx, &Global)
 	for {
 		stmt, err := input.Parse(ctx, PS(ctx, 1))
@@ -226,7 +185,7 @@ func Shell(ctx context.Context, input *Input) error {
 			if errors.Is(err, EOS) || errors.Is(err, io.EOF) {
 				return nil
 			}
-			if Shell_e {
+			if Flags.ExitOnError {
 				return err
 			}
 			fmt.Fprintln(stderr, err)
@@ -237,20 +196,20 @@ func Shell(ctx context.Context, input *Input) error {
 			if errors.Is(err, EOS) || errors.Is(err, io.EOF) {
 				return nil
 			}
-			if Shell_e {
+			if Flags.ExitOnError {
 				return err
 			}
 			fmt.Fprintln(stderr, err)
 			continue
 		}
-		if Shell_n {
+		if Flags.DryRun {
 			continue
 		}
 		sc := int64(0)
 		if err = stmt.Exec(ctx); err != nil {
 			if rc, ok := xerrors.UnwrappedReturnCode(err); ok {
 				sc = int64(rc)
-			} else if Shell_e {
+			} else if Flags.ExitOnError {
 				return err
 			} else if _, ok := xerrors.UnwrappedExitCode(err); ok {
 				return err

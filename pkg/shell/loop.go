@@ -72,7 +72,7 @@ func (loop *Loop) Exec(ctx context.Context) error {
 			break
 		}
 		err = loop.body.Exec(ctx)
-		if err != nil && Shell_e {
+		if err != nil && Flags.ExitOnError {
 			return err
 		}
 	}

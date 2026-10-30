@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2015-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -17,45 +18,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/xflag"
+	"github.com/platinasystems/goes/v2/pkg/complete"
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xtext"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
-
-const LsUsage = `
-usage: {{.Name}} [flags] [<file(s)>]
-
-{{flags .}}`
-
-var (
-	Ls_1,
-	Ls_C,
-	Ls_a,
-	Ls_l,
-	Ls_r,
-	Ls_t bool
-)
-
-var Ls_color = "auto"
-
-var LsFlags = xflag.Labels{
-	{"1", `
-List one entry per line.1`[1:], &Ls_1},
-	{"C", `
-Force multi-column output. (default for terminal output)`[1:], &Ls_C},
-	{"a", `
-Include directory entries whose names begin with a dot (‘.’).`[1:], &Ls_a},
-	{"color", "Color names {auto, always, never}.", &Ls_color},
-	{"l", `
-Long listing format.`[1:], &Ls_l},
-	{"r", `
-Reverse the order of the sort.`[1:], &Ls_r},
-	{"t", `
-Sort by descending time modified (most recently modified first).`[1:], &Ls_t},
-}
-
-var pgsz xtext.PageSize
 
 type PathInfo struct {
 	path string
@@ -66,53 +34,82 @@ func (pi *PathInfo) String() string {
 	return pi.Name()
 }
 
-func Ls(ctx context.Context, args []string) error {
-	var ls func([]*PathInfo) error = ls1
-	var lsSort func(a, b *PathInfo) int = lsSortByName
+type ls struct {
+	One      bool   `flag:"1" usage:"List one entry per line."`
+	MultiCol bool   `flag:"C" usage:"Force multi-column output."`
+	All      bool   `flag:"a" usage:"Include dot entries."`
+	Color    string `flag:"color" usage:"Color {auto, always, never}."`
+	Long     bool   `flag:"l" usage:"Long format."`
+	Reverse  bool   `flag:"r" usage:"Reverse sort order."`
+	Tsort    bool   `flag:"t" usage:"Sort by descending time modified."`
+
+	pgsz xtext.PageSize
+}
+
+func Feature(ctx context.Context, args []string) error {
 	var fpis, dpis []*PathInfo
 
-	xflag.TemplateUsage(LsUsage)
-	err := LsFlags.Define()
-	if err != nil {
-		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
-		return err
+	ls := ls{
+		Color: "auto",
 	}
 
-	args = flag.Args()
+	lsStyle := ls.ls1
+	lsSort := lsSortByName
+
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&ls)
+	flagset.CompleteFlag = func(f *flag.Flag, arg string) []string {
+		switch f.Name {
+		case "color":
+			return complete.Glossary([]string{
+				"auto", "always", "never",
+			}, arg)
+		}
+		return nil
+	}
+	flagset.Label = "LS"
+	err := flagset.Parse(args[1:], `
+usage: LS [-flags] [<file(s)>]
+List directory contents.
+
+`, flagset)
+	if err != nil {
+		return err
+	}
+	args = flagset.Args()
 
 	isTerminal := term.IsTerminal(int(os.Stdout.Fd()))
 
 	switch {
-	case Ls_1:
-		ls = ls1
-	case Ls_l:
-		ls = lsl
-	case Ls_C:
-		ls = lsC
+	case ls.One:
+		lsStyle = ls.ls1
+	case ls.Long:
+		lsStyle = ls.lsl
+	case ls.MultiCol:
+		lsStyle = ls.lsC
 	default:
 		if isTerminal {
-			ls = lsC
+			lsStyle = ls.lsC
 		} else {
-			ls = ls1
+			lsStyle = ls.ls1
 		}
 	}
 
-	if Ls_color == "never" || !isTerminal {
+	if ls.Color == "never" || !isTerminal {
 		NoColor()
 	}
 
-	if Ls_t {
-		if Ls_r {
+	if ls.Tsort {
+		if ls.Reverse {
 			lsSort = lsReverseSortByTimeModified
 		} else {
 			lsSort = lsSortByTimeModified
 		}
-	} else if Ls_r {
+	} else if ls.Reverse {
 		lsSort = lsReverseSortByName
 	}
 
-	pgsz = xtext.GetPageSize(os.Stdout)
+	ls.pgsz = xtext.GetPageSize(os.Stdout)
 
 	if len(args) == 0 {
 		doti, err := os.Stat(".")
@@ -150,11 +147,11 @@ func Ls(ctx context.Context, args []string) error {
 		}
 	}
 	if len(fpis) > 0 {
-		if !Ls_a {
+		if !ls.All {
 			fpis = lsNoDotFiles(fpis)
 		}
 		slices.SortFunc(fpis, lsSort)
-		err = ls(fpis)
+		err = lsStyle(fpis)
 		if len(dpis) > 0 {
 			fmt.Println()
 		}
@@ -166,7 +163,8 @@ func Ls(ctx context.Context, args []string) error {
 			if i > 0 {
 				fmt.Println()
 			}
-			fmt.Print(pi.path, ":\n")
+			fmt.Print(pi.path)
+			fmt.Print(":\n")
 		}
 		fpis = fpis[:0]
 		if fis, err = ioutil.ReadDir(pi.path); err != nil {
@@ -178,11 +176,11 @@ func Ls(ctx context.Context, args []string) error {
 				path:     filepath.Join(pi.path, fi.Name()),
 			})
 		}
-		if !Ls_a {
+		if !ls.All {
 			fpis = lsNoDotFiles(fpis)
 		}
 		slices.SortFunc(fpis, lsSort)
-		if err = ls(fpis); err != nil {
+		if err = lsStyle(fpis); err != nil {
 			break
 		}
 	}
@@ -190,7 +188,7 @@ func Ls(ctx context.Context, args []string) error {
 }
 
 // List one file per line.
-func ls1(pis []*PathInfo) error {
+func (ls *ls) ls1(pis []*PathInfo) error {
 	for _, pi := range pis {
 		fmt.Print(pi.Color(), pi, Color[Restore])
 		fmt.Println()
@@ -200,8 +198,8 @@ func ls1(pis []*PathInfo) error {
 
 // Arrange file names in tabular form with names longer than 24 runes printed
 // first on separate lines.
-func lsC(pis []*PathInfo) error {
-	w, tbl := xtext.Tabulate(&pgsz, pis)
+func (ls *ls) lsC(pis []*PathInfo) error {
+	w, tbl := xtext.Tabulate(&ls.pgsz, pis)
 	for _, line := range tbl {
 		for _, pi := range line {
 			if pi == nil {
@@ -222,7 +220,7 @@ func lsC(pis []*PathInfo) error {
 }
 
 // Long format.
-func lsl(pis []*PathInfo) error {
+func (ls *ls) lsl(pis []*PathInfo) error {
 	var wUserName, wGroupName int
 	var maxNHardLinks, maxSize uint
 	var wMode int

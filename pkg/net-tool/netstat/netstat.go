@@ -1,3 +1,4 @@
+// Copyright © 2026 Tom Grennan. All rights reserved.
 // Copyright © 2023-2025 Platina Systems, Inc. All rights reserved.
 // Use of this source code is governed by the GPL-2 license described in the
 // LICENSE file.
@@ -10,80 +11,70 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/netif"
 	"github.com/platinasystems/goes/v2/pkg/netrt"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xflag"
 	"github.com/platinasystems/goes/v2/pkg/xnet"
 )
 
-const NetstatUsage = `
-usage: {{.Name}} [flags]
+type netstat struct {
+	FibNumber              int    `flag:"F" usage:"FIB number, -1 for current."`
+	InterfaceName          string `flag:"I" usage:"Interface name."`
+	AddressFamily          string `flag:"f" usage:"Address Family: inet, inet6, link."`
+	ShowInterfaceInfo      bool   `flag:"i" usage:"Show interface info."`
+	InetFilter             bool   `flag:"inet" usage:"Address filter."`
+	Inet6Filter            bool   `flag:"inet6" usage:"Address filter."`
+	ShowMemStats           bool   `flag:"m" usage:"Show memory stats."`
+	ShowMoreMemStats       bool   `flag:"mm" usage:"Show detailed memory stats."`
+	ShowNumeric            bool   `flag:"n" usage:"Show numeric address instead of lookup."`
+	ProtNumber             int    `flag:"p" usage:"Protocol number."`
+	ShowRouteTable         bool   `flag:"r" usage:"Show routing table."`
+	ShowPerProtStats       bool   `flag:"s" usage:"Show per-protocol stats."`
+	ShowPerProtNoZeroStats bool   `flag:"ss" usage:"Show per-protocol, non-zero stats."`
+	WaitInterval           int    `flag:"w" usage:"Wait interval (seconds)."`
+}
+
+func Feature(ctx context.Context, args []string) error {
+	var ns netstat
+	flagset := goes.NewFlagSet(args[0])
+	flagset.Struct(&ns)
+	flagset.Label = "NETSTAT"
+	err := flagset.Parse(args[1:], `
+usage: NETSTAT [flags]
 Prints network status.
 
-  {{.Name}} [-AaLlnW] [-f <family> | -p <protocol>]
-  {{.Name}} [-gilns] [-v] [-f <family>] [-I <interface>]
-  {{.Name}} -i | -I <interface> [-w <period>] [-c <queue>] [-abdgqRtS]
-  {{.Name}} -s [-s] [-f <family> | -p <protocol>] [-w <period>]
-  {{.Name}} -i | -I <interface> -s [-f <family> | -p <protocol>]
-  {{.Name}} -m [-m]
-  {{.Name}} -r [-Aaln] [-4|-6]
-  {{.Name}} -rs [-s]
-  {{.Name}} -B [-I interface]
+  NETSTAT [-AaLlnW] [-f <family> | -p <protocol>]
+  NETSTAT [-gilns] [-v] [-f <family>] [-I <interface>]
+  NETSTAT -i | -I <interface> [-w <period>] [-c <queue>] [-abdgqRtS]
+  NETSTAT -s [-s] [-f <family> | -p <protocol>] [-w <period>]
+  NETSTAT -i | -I <interface> -s [-f <family> | -p <protocol>]
+  NETSTAT -m [-m]
+  NETSTAT -r [-Aaln] [-4|-6]
+  NETSTAT -rs [-s]
+  NETSTAT -B [-I interface]
 
 Flags:
 
-{{flags .}}`
-
-var (
-	Netstat_F, Netstat_p, Netstat_w int
-
-	Netstat_I, Netstat_f string
-
-	Netstat_i, Netstat_inet, Netstat_inet6, Netstat_m, Netstat_mm,
-	Netstat_n, Netstat_r, Netstat_s, Netstat_ss bool
-)
-
-var NetstatFlags = xflag.Labels{
-	{"F", "FIB number, -1 for current.", &Netstat_F},
-	{"I", "Interface name.", &Netstat_I},
-	{"f", "Address Family: inet, inet6, link.", &Netstat_f},
-	{"i", "Show interface info.", &Netstat_i},
-	{"inet", "Address filter.", &Netstat_inet},
-	{"inet6", "Address filter.", &Netstat_inet6},
-	{"m", "Show memory stats.", &Netstat_m},
-	{"mm", "Show detailed memory stats.", &Netstat_mm},
-	{"n", "Show numeric address instead of lookup.", &Netstat_n},
-	{"p", "Protocol number.", &Netstat_p},
-	{"r", "Show routing table.", &Netstat_r},
-	{"s", "Show per-protocol stats.", &Netstat_s},
-	{"ss", "Show per-protocol, non-zero stats.", &Netstat_ss},
-	{"w", "Wait interval.", &Netstat_w},
-}
-
-func Netstat(ctx context.Context, args []string) error {
-	xflag.TemplateUsage(NetstatUsage)
-	err := NetstatFlags.Define()
+`, flagset)
 	if err != nil {
-		return err
-	} else if err = flag.CommandLine.Parse(args); err != nil {
 		return err
 	}
 
 	args = flag.Args()
 
 	switch {
-	case Netstat_i:
-		return netstati(ctx)
-	case Netstat_r:
-		return netstatr(ctx)
+	case ns.ShowInterfaceInfo:
+		err = ns.showInterfaceInfo(ctx, args)
+	case ns.ShowRouteTable:
+		err = ns.showRouteTable(ctx, args)
 	default:
-		return xerrors.FIXME("show active sockets")
+		err = xerrors.FIXME("show active sockets")
 	}
-	return nil
+	return err
 }
 
-func netstati(ctx context.Context) error {
+func (ns *netstat) showInterfaceInfo(ctx context.Context, args []string) error {
 	fmt.Printf("%-15s", "Name")
 	fmt.Printf(" %5s", "MTU")
 	fmt.Printf(" %11s", "Ipkts")
@@ -110,7 +101,7 @@ func netstati(ctx context.Context) error {
 		fmt.Printf(" %11d", nif.Collisions)
 		fmt.Println()
 	}
-	if s := Netstat_I; len(s) > 0 {
+	if s := ns.InterfaceName; len(s) > 0 {
 		nif, err := netif.Named(ctx, s)
 		if err != nil {
 			return err
@@ -132,11 +123,11 @@ func netstati(ctx context.Context) error {
 	return nil
 }
 
-func netstatr(ctx context.Context) error {
+func (ns *netstat) showRouteTable(ctx context.Context, args []string) error {
 	family := xnet.AF_UNSPEC
-	if Netstat_inet {
+	if ns.InetFilter {
 		family = xnet.AF_INET
-	} else if Netstat_inet6 {
+	} else if ns.Inet6Filter {
 		family = xnet.AF_INET6
 	}
 	rter, err := netrt.Routes(ctx, family)

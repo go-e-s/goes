@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xlog"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -27,6 +26,8 @@ type TypeAAAAResource struct{ netip.Addr }
 type AddrResources interface {
 	TypeAResource | TypeAAAAResource
 }
+
+var BadAddrLog = func(args ...any) {}
 
 func ParseAddr[T AddrResources](tokens []string) (T, error) {
 	if len(tokens) == 0 {
@@ -44,20 +45,20 @@ func ParsePTR(s string) (addr netip.Addr) {
 	} else if strings.HasSuffix(s, IP6ArpaSuffix) {
 		ss = strings.TrimSuffix(s, IP6ArpaSuffix)
 	} else {
-		xlog.Errata.Println("invalid PTR:", s)
+		BadAddrLog("invalid PTR:", s)
 		return
 	}
 	segs := strings.Split(ss, ".")
 	n := len(segs)
 	if n != net.IPv4len && n != net.IPv6len {
-		xlog.Errata.Println("invalid PTR segments:", ss)
+		BadAddrLog("invalid PTR segments:", ss)
 		return
 	}
 	b := make([]byte, 0, n)
 	for i := n - 1; i >= 0; i-- {
 		val, err := strconv.ParseUint(segs[i], 10, 8)
 		if err != nil {
-			xlog.Errata.Print("invalid PTR: ", s, " (", err, ")")
+			BadAddrLog("invalid PTR: ", s, " (", err, ")")
 			return
 		}
 		b = append(b, byte(val))
