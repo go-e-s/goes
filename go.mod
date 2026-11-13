@@ -14,3 +14,5 @@ require (
 	github.com/google/uuid v1.3.0 // indirect
 	golang.org/x/sync v0.3.0 // indirect
 )
+
+tool github.com/platinasystems/goes/v2/cmd/apple-container-build
