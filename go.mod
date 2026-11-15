@@ -15,4 +15,7 @@ require (
 	golang.org/x/sync v0.3.0 // indirect
 )
 
-tool github.com/platinasystems/goes/v2/cmd/apple-container-build
+tool (
+	github.com/platinasystems/goes/v2/cmd/apple-container-build
+	github.com/platinasystems/goes/v2/cmd/epoch-ko
+)
