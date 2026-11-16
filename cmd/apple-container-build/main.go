@@ -83,10 +83,11 @@ func main() {
 		`ENTRYPOINT ["/ko-app/`, app, `"]`, "\n")
 	kodata := filepath.Join(pkgdir, "kodata")
 	if fi, err := os.Stat(kodata); err == nil && fi.IsDir() {
-		fmt.Fprint(df,
-			"COPY ", kodata, " /ko-data\n",
-			`ENV KO_DATA_PATH="/ko-data"`, "\n")
+		fmt.Fprintln(df, "COPY", kodata, "/ko-data")
+	} else {
+		fmt.Fprintln(df, "ADD empty_ko_data.tar /ko-data")
 	}
+	fmt.Fprintln(df, "ENV", `KO_DATA_PATH="/ko-data"`)
 
 	args = []string{"build",
 		"-t", app,
