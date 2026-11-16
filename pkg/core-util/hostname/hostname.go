@@ -51,6 +51,6 @@ Set or print system host name.
 			hn = hn[:dot]
 		}
 	}
-	fmt.Println(ctx, hn)
+	fmt.Println(hn)
 	return nil
 }
