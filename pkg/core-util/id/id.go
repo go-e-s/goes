@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"strconv"
 
 	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
@@ -17,7 +18,8 @@ import (
 
 func Feature(ctx context.Context, args []string) error {
 	var u *user.User
-	var gname, euname, egname, s, sep string
+	var gname, euname, egname string
+	var groups []*user.Group
 	var flags struct {
 		A     bool `flag:"A" usage:"Print user process audit.".`
 		G     bool `flag:"G" usage:"Print group IDs."`
@@ -45,30 +47,61 @@ Print “user” (or current user's) identity.
 
 	args = flagset.Args()
 
+	uid := os.Getuid()
+	gid := os.Getgid()
+	sgid := fmt.Sprint(gid)
+	if group, err := user.LookupGroupId(sgid); err == nil {
+		gname = GroupNameOrId(group)
+	} else if gid == 0 {
+		gname = "wheel"
+	} else {
+		gname = sgid
+	}
+
 	if len(args) == 0 {
 		if u, err = user.Current(); err != nil {
-			return err
+			u = &user.User{
+				Uid: fmt.Sprint(uid),
+				Gid: fmt.Sprint(gid),
+			}
+			if uid == 0 {
+				u.Username = "root"
+			} else {
+				u.Username = fmt.Sprint(uid)
+			}
+			if gids, err := os.Getgroups(); err != nil {
+				return err
+			} else {
+				groups = make([]*user.Group, len(gids))
+				for i, gid := range gids {
+					groups[i] = &user.Group{
+						Gid: fmt.Sprint(gid),
+					}
+				}
+			}
 		}
-	} else if u, err = user.Lookup(args[0]); err != nil {
-		if u, err = user.LookupId(args[0]); err != nil {
-			return err
-		}
-	}
-
-	if g, err := user.LookupGroupId(u.Gid); err != nil {
-		gname = u.Gid
 	} else {
-		gname = g.Name
+		if _, err = strconv.ParseUint(args[0], 32, 10); err == nil {
+			u, err = user.LookupId(args[0])
+		} else {
+			u, err = user.Lookup(args[0])
+		}
+		if err != nil {
+			return err
+		}
 	}
-
-	gids, err := u.GroupIds()
-	if err != nil {
-		return err
-	}
-
-	groups := make([]*user.Group, len(gids))
-	for i, gid := range gids {
-		groups[i], _ = user.LookupGroupId(gid)
+	if groups == nil {
+		if sgids, err := u.GroupIds(); err != nil {
+			return err
+		} else {
+			groups = make([]*user.Group, len(sgids))
+			for i, sgid := range sgids {
+				groups[i], err = user.LookupGroupId(sgid)
+				if err != nil {
+					return err
+				}
+			}
+		}
 	}
 
 	euid, egid := os.Geteuid(), os.Getegid()
@@ -91,6 +124,7 @@ Print “user” (or current user's) identity.
 	case flags.Login:
 		return xerrors.FIXME()
 	case flags.EGID:
+		var s string
 		if len(args) == 0 && !flags.RUID {
 			if flags.GName {
 				s = egname
@@ -104,6 +138,7 @@ Print “user” (or current user's) identity.
 		}
 		fmt.Println(s)
 	case flags.EUID:
+		var s string
 		if len(args) == 0 && !flags.RUID {
 			if flags.GName {
 				s = euname
@@ -117,11 +152,11 @@ Print “user” (or current user's) identity.
 		}
 		fmt.Println(s)
 	case flags.EGID:
-		for i, gid := range gids {
+		for i, group := range groups {
 			if i > 0 {
 				fmt.Print(" ")
 			}
-			fmt.Print(gid)
+			fmt.Print(GroupNameOrId(group))
 		}
 		fmt.Println()
 	case flags.M:
@@ -150,31 +185,42 @@ Print “user” (or current user's) identity.
 				fmt.Print("egid\t", segid, "\n")
 			}
 		}
-		fmt.Printf("groups\t%")
-		for _, g := range groups {
-			if g != nil {
-				if len(sep) > 0 {
-					fmt.Print(sep)
+		if len(groups) != 0 {
+			fmt.Printf("groups\t%")
+			for i, group := range groups {
+				if i > 0 {
+					fmt.Print(" ")
 				}
-				fmt.Print(g.Name)
-				sep = " "
+				fmt.Print(GroupNameOrId(group))
 			}
 		}
 		fmt.Println()
 	default:
 		fmt.Printf("uid=%s(%s)", u.Uid, u.Username)
 		fmt.Printf(" gid=%s(%s)", u.Gid, gname)
-		fmt.Printf(" groups=")
-		for _, g := range groups {
-			if g != nil {
-				if len(sep) > 0 {
-					fmt.Print(sep)
+		if len(groups) != 0 {
+			fmt.Printf(" groups=")
+			for i, group := range groups {
+				if i > 0 {
+					fmt.Print(",")
 				}
-				fmt.Printf("%s(%s)", g.Gid, g.Name)
-				sep = ","
+				fmt.Printf("%s(%s)", group.Gid,
+					GroupNameOrId(group))
 			}
 		}
 		fmt.Println()
 	}
 	return ctx.Err()
+}
+
+func GroupNameOrId(g *user.Group) string {
+	s := g.Name
+	if len(s) == 0 {
+		if g.Gid == "0" {
+			s = "wheel"
+		} else {
+			s = g.Gid
+		}
+	}
+	return s
 }

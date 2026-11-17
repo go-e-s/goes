@@ -47,7 +47,7 @@ var Flags struct {
 	Trace          bool `flag:"x" usage:"Trace commands to stderr preceded by a ‘+ ’."`
 }
 
-var CurrentUser *user.User
+var Uid, Gid, Euid, Egid int
 
 var (
 	ErrInvalidUnicode   = errors.New("invalid-unicode")
@@ -105,13 +105,28 @@ POSIX-compliant command line interpreter.`, "\n\n", flagset)
 
 	ExtraFiles = make([]*os.File, 0, ExtraFilesCap)
 
-	if CurrentUser, err = user.Current(); err != nil {
-		return err
-	}
+	Uid = os.Getuid()
+	Gid = os.Getgid()
+	Euid = os.Geteuid()
+	Egid = os.Getegid()
 
 	wd, err := os.Getwd()
 	if err != nil {
 		return err
+	}
+
+	if u, err := user.Current(); err == nil {
+		Env["USER"] = ParmValue[string]{u.Name}
+		Env["HOME"] = ParmValue[string]{u.HomeDir}
+	} else {
+		if Uid == 0 {
+			Env["USER"] = ParmValue[string]{"root"}
+		}
+		if h, ok := os.LookupEnv("HOME"); ok {
+			Env["HOME"] = ParmValue[string]{h}
+		} else if Uid == 0 {
+			Env["HOME"] = ParmValue[string]{wd}
+		}
 	}
 
 	Global = make(Parms)
@@ -122,13 +137,10 @@ POSIX-compliant command line interpreter.`, "\n\n", flagset)
 	SetReadOnlyArray(Global, "@", args)
 	SetReadOnlyValue(Global, "?", int64(0))
 	SetReadOnlyValue(Global, "PWD", wd)
-	SetReadOnlyValue(Global, "OLDPWD", CurrentUser.HomeDir)
-
-	if _, ok := Env["HOME"]; !ok {
-		SetReadOnlyValue(Global, "HOME", CurrentUser.HomeDir)
-	}
-	if _, ok := Env["USER"]; !ok {
-		SetReadOnlyValue(Global, "USER", CurrentUser.Name)
+	if h, ok := Env["HOME"]; ok {
+		SetReadOnlyValue(Global, "OLDPWD", h.String())
+	} else {
+		SetReadOnlyValue(Global, "OLDPWD", wd)
 	}
 
 	switch {

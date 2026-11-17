@@ -38,7 +38,7 @@ func PS(ctx context.Context, n int) string {
 	if n != 1 {
 		return "> "
 	}
-	if CurrentUser.Uid == "0" {
+	if Euid == 0 {
 		return "# "
 	}
 	return "$ "

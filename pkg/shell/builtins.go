@@ -142,9 +142,11 @@ func BuiltInChDir(ctx context.Context, args []string) error {
 	parms := xcontext.Value(ctx, &Global)
 	wd := GetReadOnlyValue[string](parms, "PWD")
 	owd := GetReadOnlyValue[string](parms, "OLDPWD")
-	if len(args) <= 1 {
-		SetReadOnlyValue(parms, "OLDPWD", wd)
-		SetReadOnlyValue(parms, "PWD", CurrentUser.HomeDir)
+	if len(args) == 0 {
+		if h, ok := Env["HOME"]; ok {
+			SetReadOnlyValue(parms, "OLDPWD", wd)
+			SetReadOnlyValue(parms, "PWD", h.String())
+		}
 		return nil
 	}
 	if args[1] == "-" {
