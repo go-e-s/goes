@@ -21,6 +21,7 @@ package goes
 import (
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -32,6 +33,7 @@ import (
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
 	"github.com/platinasystems/goes/v2/pkg/xmaps"
 	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/platinasystems/goes/v2/pkg/xtext"
 )
 
 // Each feature returns [xerrors.Usage] and [xerrors.Completions]
@@ -82,6 +84,7 @@ func (m Features) IsBuiltIn(k string) bool {
 
 func (m Features) Select(ctx context.Context, args []string) error {
 	flagset := NewFlagSet(args[0])
+	lf := flagset.Bool("features", false, "List builtins.")
 	flagset.CompleteFlag = func(f *flag.Flag, s string) []string {
 		return complete.File(s)
 	}
@@ -94,6 +97,10 @@ usage: SELECT [-flags] <feature> [args]
 Perform feature.`, "\n\n", flagset)
 	if err != nil {
 		return err
+	}
+	if *lf {
+		m.list()
+		return nil
 	}
 	if args = flagset.Args(); len(args) == 0 {
 		return xerrors.Incomplete("feature")
@@ -113,4 +120,22 @@ func (m Features) keys() []string {
 	keys := xmaps.Keys(m)
 	slices.Sort(keys)
 	return keys
+}
+
+func (m Features) list() {
+	pgsz := xtext.GetPageSize(os.Stdout)
+	w, tbl := xtext.Tabulate(&pgsz, m.keys())
+	for _, line := range tbl {
+		for _, s := range line {
+			if len(s) == 0 {
+				continue
+			}
+			if uint(len(s)) < w {
+				fmt.Printf("%-*s", w, s)
+			} else {
+				fmt.Print(s)
+			}
+		}
+		fmt.Println()
+	}
 }
