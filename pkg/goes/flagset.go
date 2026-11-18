@@ -149,7 +149,7 @@ func (flagset *FlagSet) Format(w fmt.State, verb rune) {
 	flagset.PrintDefaults()
 }
 
-// If theis is the first [FlagSet] and arg[0] is [CompleteTag],
+// If this is the first [FlagSet] and arg[0] is [CompleteTag],
 // return results of [Flagset.Complete].
 // Otherwise, call the wrapped [flag.FlagSet.Parse].
 // If that returns [flag.ErrHelp],
