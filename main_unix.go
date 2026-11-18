@@ -67,6 +67,7 @@ import (
 
 //go:embed completion.* LICENSE PATENTS
 var content embed.FS
+var showcontent = show.FS{content}.Feature
 
 var feature = goes.Features{
 	"cat":      cat.Feature,
@@ -104,8 +105,10 @@ var feature = goes.Features{
 	"rm":       rm.Feature,
 	"route":    route.Feature,
 	"sh":       shell.Feature,
-	"show": show.Overlay{content, goes.Features{
-		"daemons": show_daemons.Feature,
+	"show": goes.Features{
+		"completion.bash": showcontent,
+		"completion.zsh":  showcontent,
+		"daemons":         show_daemons.Feature,
 		"fhs": goes.Features{
 			"cache": show.Result[string]{fhs.Cache}.Feature,
 			"config": show.Result[string]{func() string {
@@ -119,6 +122,8 @@ var feature = goes.Features{
 				return fhs.State(program.Path())
 			}}.Feature,
 		}.Select,
+		"LICENSE": showcontent,
+		"PATENTS": showcontent,
 		"program": goes.Features{
 			"build-info": show.QualifiedResult[string]{
 				program.BuildInfoString,
@@ -161,7 +166,7 @@ var feature = goes.Features{
 			"run":    show.Result[string]{xdg.RunTimeDir}.Feature,
 			"state":  show.Result[string]{xdg.StateHome}.Feature,
 		}.Select,
-	}}.Feature,
+	}.Select,
 	"sleep":   sleep.Feature,
 	"standby": standby.Feature,
 	"stty":    stty.Feature,
