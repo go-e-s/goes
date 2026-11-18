@@ -75,6 +75,11 @@ func (m Features) Complete(ctx context.Context, args []string) []string {
 	return nil
 }
 
+func (m Features) IsBuiltIn(k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
 func (m Features) Select(ctx context.Context, args []string) error {
 	flagset := NewFlagSet(args[0])
 	flagset.CompleteFlag = func(f *flag.Flag, s string) []string {

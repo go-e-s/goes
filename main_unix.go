@@ -185,7 +185,5 @@ var feature = goes.Features{
 	}.Select,
 }
 
-func main() {
-	shell.BuiltInFeatures = feature
-	goes.Perform(feature.Select)
-}
+func init() { shell.IsBuiltIn = feature.IsBuiltIn }
+func main() { goes.Perform(feature.Select) }

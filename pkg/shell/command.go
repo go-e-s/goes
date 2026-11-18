@@ -10,13 +10,12 @@ import (
 	"fmt"
 	"os/exec"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
 	"github.com/platinasystems/goes/v2/pkg/program"
 	"github.com/platinasystems/goes/v2/pkg/xcontext"
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
 )
 
-var BuiltInFeatures goes.Features
+var IsBuiltIn = func(string) bool { return false }
 
 type Command struct{ props *Properties }
 
@@ -34,7 +33,7 @@ func (c Command) Exec(ctx context.Context) error {
 		ctx, job = backgroundContext(ctx, c.props.Args)
 	}
 	arg0 := args[0]
-	if _, ok := BuiltInFeatures[arg0]; ok {
+	if IsBuiltIn(arg0) {
 		arg0 = program.Path()
 	} else {
 		args = args[1:]
