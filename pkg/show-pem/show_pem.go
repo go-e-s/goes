@@ -24,6 +24,8 @@ import (
 
 // Print parsed PEM data.
 func Feature(ctx context.Context, args []string) error {
+	var src string
+
 	flagset := goes.NewFlagSet(args[0])
 	flagset.CompleteParm = func(args []string) []string {
 		if len(args) > 0 {
@@ -35,12 +37,11 @@ func Feature(ctx context.Context, args []string) error {
 	err := flagset.Parse(args[1:], `
 usage: SHOW-PEM [-flags] [- | file | dir]
 Print parsed PEM data.
-If no arg, parse $SSL_CERT_FILE, $SSL_CERT_DIR, or stdin.`, "\n\n", flagset)
+If no arg, parse $SSL_CERT_FILE, $SSL_CERT_DIR, or stdin.`)
 	if err != nil {
 		return err
 	}
 
-	src := "-"
 	if args = flagset.Args(); len(args) > 0 {
 		src = args[0]
 	} else if s, ok := os.LookupEnv("SSL_CERT_FILE"); ok {
@@ -48,6 +49,7 @@ If no arg, parse $SSL_CERT_FILE, $SSL_CERT_DIR, or stdin.`, "\n\n", flagset)
 	} else if s, ok := os.LookupEnv("SSL_CERT_DIR"); ok {
 		src = s
 	}
+
 	var lbl string
 	if src == "-" {
 		lbl = "stdin"
@@ -56,22 +58,22 @@ If no arg, parse $SSL_CERT_FILE, $SSL_CERT_DIR, or stdin.`, "\n\n", flagset)
 	}
 
 	return xpem.Scan(src, func(blk *pem.Block) error {
-		var name string
+		var kind string
 		var data any
 		switch blk.Type {
 		case xpem.BlockTypeCertificate:
+			kind = "cert"
 			c, err := x509.ParseCertificate(blk.Bytes)
 			if err != nil {
 				return xerrors.Label(err, lbl)
 			}
-			name = "cert"
 			data = c
 		case xpem.BlockTypePrivateKey:
+			kind = "sig"
 			priv, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
 			if err != nil {
 				return xerrors.Label(err, lbl)
 			}
-			name = "sig"
 			switch t := priv.(type) {
 			case *rsa.PrivateKey:
 				data = "RSA"
@@ -94,6 +96,6 @@ If no arg, parse $SSL_CERT_FILE, $SSL_CERT_DIR, or stdin.`, "\n\n", flagset)
 		default:
 			return xerrors.Label(xerrors.Unsupported(blk.Type), lbl)
 		}
-		return xpem.ExecuteTemplate(os.Stdout, name, data)
+		return xpem.ExecuteTemplate(os.Stdout, kind, data)
 	})
 }

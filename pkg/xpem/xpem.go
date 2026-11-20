@@ -5,7 +5,6 @@
 package xpem
 
 import (
-	"bufio"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -28,61 +27,59 @@ const (
 )
 
 const TemplateText = `
-{{define "sig"}}- .{{end}}
-{{define "cert"}}- dns_names:{{range .DNSNames}}
-  - {{.}}{{end}}
-  email_addresses:{{range .EmailAddresses}}
-  - {{.}}{{/*
-*/}}{{end}}{{/*
+{{define "sig"}}---
+# Private Signature
+algorithm: {{.}}
+...
+{{end}}
+{{define "cert"}}---
+# Certificate
+common_name: {{.Subject.CommonName}}
+public_key_algorithm: {{.PublicKeyAlgorithm}}
+signature_algorithm: {{.SignatureAlgorithm}}
+serial_number: {{.SerialNumber}}
+not_before: {{.NotBefore}}
+not_after: {{.NotAfter}}{{/*
+*/}}{{if .DNSNames}}
+dns_names:{{range .DNSNames}}
+- {{.}}{{end}}{{end}}{{/*
+*/}}{{if .EmailAddresses}}
+email_addresses:{{range .EmailAddresses}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .IPAddresses}}
-  ip_addresses:{{range .IPAddresses}}
-  - {{.}}{{/*
-*/}}{{end}}{{end}}{{/*
+ip_addresses:{{range .IPAddresses}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .URIs}}
-  uris:{{range .URIs}}
-  - {{.}}{{/*
-*/}}{{end}}{{end}}
-  serial_number: {{.SerialNumber}}
-  not_before: {{.NotBefore}}
-  not_after: {{.NotAfter}}
-  public_key_algorithm: {{.PublicKeyAlgorithm}}
-  signature_algorithm: {{.SignatureAlgorithm}}
-  subject:
-    common_name: {{.Subject.CommonName}}
-    serial_number: {{.Subject.SerialNumber}}{{/*
+uris:{{range .URIs}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .Subject.Organization}}
-    organization:{{range .Subject.Organization}}
-    - {{.}}{{/*
-*/}}{{end}}{{end}}{{/*
-*/}}{{if  .Subject.OrganizationalUnit}}
-    unit:{{range .Subject.OrganizationalUnit}}
-    - {{.}}{{/*
-*/}}{{end}}{{end}}{{/*
+organization:{{range .Subject.Organization}}
+- {{.}}{{end}}{{end}}{{/*
+*/}}{{if .Subject.OrganizationalUnit}}
+unit:{{range .Subject.OrganizationalUnit}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .Subject.StreetAddress}}
-    street:{{range .Subject.StreetAddress}}
-    - {{.}}{{/*
-*/}}{{end}}{{end}}{{/*
+street:{{range .Subject.StreetAddress}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .Subject.Locality}}
-    locality:{{range .Subject.Locality}}
-    - {{.}}{{/*
-*/}}{{end}}{{end}}{{/*
+locality:{{range .Subject.Locality}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .Subject.Province}}
-    province:{{range .Subject.Province}}
-    - {{.}}{{/*
-*/}}{{end}}{{end}}{{/*
+province:{{range .Subject.Province}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .Subject.Country}}
-    country:{{range .Subject.Country}}
-    - {{.}}{{/*
-*/}}{{end}}{{end}}{{/*
+country:{{range .Subject.Country}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .Subject.PostalCode}}
-    postal_code:{{range .Subject.PostalCode}}
-    - {{.}}{{/*
-*/}}}{{end}}{{end}}{{/*
+postal_code:{{range .Subject.PostalCode}}
+- {{.}}{{end}}{{end}}{{/*
 */}}{{if .Subject.ExtraNames}}
-    extra:{{range .Subject.ExtraNames}}
-    - type: {{.Type}}
-      value: {{.Value}}{{/*
-*/}}{{end}}{{end}}{{end}}`
+extra:{{range .Subject.ExtraNames}}
+- type: {{.Type}}
+  value: {{.Value}}{{/*
+*/}}{{end}}{{end}}
+...
+{{end}}`
 
 var NewTextTemplate = sync.OnceValues(func() (*template.Template, error) {
 	return template.New("show-pem").Parse(TemplateText)
@@ -94,6 +91,7 @@ var ErrMatch = errors.New("PEM Block Match")
 // or some other error otherwise.
 type MatchFunc func(*pem.Block) error
 
+// Append pem encoded blocks to named file or [os.Stdout] if "-".
 func AppendFile(fn string, blks ...*pem.Block) error {
 	w := os.Stdout
 	if fn != "-" {
@@ -221,16 +219,21 @@ func Scan(dfn string, sf ScanFunc) error {
 }
 
 func scan(r io.Reader, sf ScanFunc) error {
-	for b, br, eof := make([]byte, 0, 4<<10),
-		bufio.NewReaderSize(r, 64<<10),
-		false; ; {
+	var eof bool
+	b := make([]byte, 0, 64<<10)
+	for {
 		if !eof {
-			n, err := br.Read(b[len(b):cap(b)])
-			if n > 0 {
-				b = b[:len(b)+n]
-			} else if eof = errors.Is(err, io.EOF); !eof {
-				return err
+			n, err := r.Read(b[len(b):cap(b)])
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					return err
+				} else if n == 0 {
+					break
+				} else {
+					eof = true
+				}
 			}
+			b = b[:len(b)+n]
 		}
 		blk, rem := pem.Decode(b)
 		if blk == nil {
