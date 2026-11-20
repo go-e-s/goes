@@ -35,23 +35,10 @@ const (
 	Longest = 10 * Year
 )
 
-var DefaultClientCommonName = func() string {
-	if s, ok := os.LookupEnv("SSL_CLIENT_CN"); ok {
-		return s
-	}
-	s, err := os.Hostname()
-	if err != nil {
-		s = "localhost"
-	} else if i := strings.Index(s, "."); i > 0 {
-		s = s[:i]
-	}
-	return s
-}
-
 // Create PEM encoded x509 certificate file.
 func Feature(ctx context.Context, args []string) error {
 	flags := struct {
-		ClientCommonName string        `flag:"ssl-client-cn" usage:"Common Name."`
+		CommonName       string        `flag:"cn" usage:"Common Name."`
 		DomainNames      string        `flag:"domain-names" usage:"Comma separated domain names."`
 		Emails           string        `flag:"emails" usage:"Comma separated addresses."`
 		Organization     string        `flag:"organization" usage:"aka. company."`
@@ -66,8 +53,21 @@ func Feature(ctx context.Context, args []string) error {
 		URIs             string        `flag:"uri" usage:"Comma separated URLs."`
 		Duration         time.Duration `flag:"duration" usage:"New certificate's life span, e.g. 360s, 60m, or 1h."`
 	}{
-		ClientCommonName: DefaultClientCommonName(),
-		Duration:         Year,
+		Duration:  Year,
+		Signature: "ml-dsa-87",
+	}
+	if s, ok := os.LookupEnv("USER"); ok && s != "root" {
+		flags.CommonName = s
+	}
+	if hn, err := os.Hostname(); err == nil {
+		flags.DomainNames = hn
+		if len(flags.CommonName) == 0 {
+			if dot := strings.Index(hn, "."); dot > 0 {
+				flags.CommonName = hn[:dot]
+			} else {
+				flags.CommonName = hn
+			}
+		}
 	}
 	flagset := goes.NewFlagSet(args[0])
 	flagset.Struct(&flags)
@@ -98,16 +98,13 @@ Create signature and certificate in a combined, PEM encoded file.`, "\n\n", flag
 		return err
 	}
 
-	if args = flagset.Args(); len(args) > 0 {
-		return xerrors.Invalid(args[0])
-	}
-
 	dst := vpn_sec.Flags.PEM
 	if args = flagset.Args(); len(args) > 0 {
 		dst = args[0]
 	}
 	slashed := filepath.ToSlash(dst)
-	if !strings.HasPrefix(slashed, "/") &&
+	if dst != "-" &&
+		!strings.HasPrefix(slashed, "/") &&
 		!strings.HasPrefix(slashed, "./") &&
 		!strings.HasPrefix(slashed, "../") {
 		dst = filepath.Join(goes.Dir.Config, dst)
@@ -116,16 +113,25 @@ Create signature and certificate in a combined, PEM encoded file.`, "\n\n", flag
 	var priv interface {
 		Public() crypto.PublicKey
 	}
+	var pubalg x509.PublicKeyAlgorithm
+	var sigalg x509.SignatureAlgorithm
 	switch flags.Signature {
 	case "ed25519":
 		_, priv, err = ed25519.GenerateKey(nil)
+		pubalg = x509.Ed25519
+		sigalg = x509.PureEd25519
 	case "mldsa44", "ml-dsa-44":
-		// priv = mldsa.GenerateKey44()
 		priv, err = mldsa.GenerateKey(mldsa.MLDSA44())
+		pubalg = x509.MLDSA
+		sigalg = x509.MLDSA44
 	case "mldsa65", "ml-dsa-65":
 		priv, err = mldsa.GenerateKey(mldsa.MLDSA65())
+		pubalg = x509.MLDSA
+		sigalg = x509.MLDSA65
 	case "mldsa87", "ml-dsa-87":
 		priv, err = mldsa.GenerateKey(mldsa.MLDSA87())
+		pubalg = x509.MLDSA
+		sigalg = x509.MLDSA87
 	default:
 		err = xerrors.Unsupported(flags.Signature)
 	}
@@ -153,30 +159,23 @@ Create signature and certificate in a combined, PEM encoded file.`, "\n\n", flag
 	expire := now.Add(flags.Duration)
 	t := x509.Certificate{
 		IsCA:               true,
-		SignatureAlgorithm: x509.PureEd25519,
+		PublicKeyAlgorithm: pubalg,
+		SignatureAlgorithm: sigalg,
 		NotBefore:          now,
 		NotAfter:           expire,
 		KeyUsage: x509.KeyUsageDigitalSignature |
 			x509.KeyUsageCertSign,
 		Subject: pkix.Name{
-			CommonName: flags.
-				ClientCommonName,
-			SerialNumber: fmt.
-				Sprint(flags.SerialNumber),
-			Organization: strings.
-				Fields(flags.Organization),
+			CommonName:   flags.CommonName,
+			SerialNumber: fmt.Sprint(flags.SerialNumber),
+			Organization: strings.Fields(flags.Organization),
 			OrganizationalUnit: strings.
 				Fields(flags.OrganizationUnit),
-			StreetAddress: strings.
-				Fields(flags.Street),
-			Locality: strings.
-				Fields(flags.City),
-			Province: strings.
-				Fields(flags.State),
-			Country: strings.
-				Fields(flags.Country),
-			PostalCode: strings.
-				Fields(flags.Zip),
+			StreetAddress: strings.Fields(flags.Street),
+			Locality:      strings.Fields(flags.City),
+			Province:      strings.Fields(flags.State),
+			Country:       strings.Fields(flags.Country),
+			PostalCode:    strings.Fields(flags.Zip),
 		},
 		DNSNames: strings.Split(flags.DomainNames, ","),
 	}
