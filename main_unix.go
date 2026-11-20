@@ -18,6 +18,7 @@ import (
 	"github.com/platinasystems/goes/v2/pkg/core-util/cat"
 	"github.com/platinasystems/goes/v2/pkg/core-util/chmod"
 	"github.com/platinasystems/goes/v2/pkg/core-util/cp"
+	"github.com/platinasystems/goes/v2/pkg/core-util/date"
 	"github.com/platinasystems/goes/v2/pkg/core-util/echo"
 	"github.com/platinasystems/goes/v2/pkg/core-util/env"
 	"github.com/platinasystems/goes/v2/pkg/core-util/hostname"
@@ -73,6 +74,7 @@ var feature = goes.Features{
 	"cat":      cat.Feature,
 	"chmod":    chmod.Feature,
 	"cp":       cp.Feature,
+	"date":     date.Feature,
 	"debug":    log.Feature,
 	"dig":      dig.Feature,
 	"echo":     echo.Feature,
