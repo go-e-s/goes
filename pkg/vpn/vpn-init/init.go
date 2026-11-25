@@ -38,7 +38,6 @@ const (
 // Create PEM encoded x509 certificate file.
 func Feature(ctx context.Context, args []string) error {
 	flags := struct {
-		CommonName       string        `flag:"cn" usage:"Common Name."`
 		DomainNames      string        `flag:"domain-names" usage:"Comma separated domain names."`
 		Emails           string        `flag:"emails" usage:"Comma separated addresses."`
 		Organization     string        `flag:"organization" usage:"aka. company."`
@@ -56,22 +55,12 @@ func Feature(ctx context.Context, args []string) error {
 		Duration:  Year,
 		Signature: "ml-dsa-87",
 	}
-	if s, ok := os.LookupEnv("USER"); ok && s != "root" {
-		flags.CommonName = s
-	}
 	if hn, err := os.Hostname(); err == nil {
 		flags.DomainNames = hn
-		if len(flags.CommonName) == 0 {
-			if dot := strings.Index(hn, "."); dot > 0 {
-				flags.CommonName = hn[:dot]
-			} else {
-				flags.CommonName = hn
-			}
-		}
 	}
 	flagset := goes.NewFlagSet(args[0])
 	flagset.Struct(&flags)
-	flagset.Struct(&vpn_sec.Flags)
+	flagset.Struct(&vpn_sec.Flags, "pem", "client-cn")
 	flagset.CompleteFlag = func(f *flag.Flag, arg string) []string {
 		switch f.Name {
 		case "pem":
@@ -166,7 +155,7 @@ Create signature and certificate in a combined, PEM encoded file.`, "\n\n", flag
 		KeyUsage: x509.KeyUsageDigitalSignature |
 			x509.KeyUsageCertSign,
 		Subject: pkix.Name{
-			CommonName:   flags.CommonName,
+			CommonName:   vpn_sec.Flags.ClientCN,
 			SerialNumber: fmt.Sprint(flags.SerialNumber),
 			Organization: strings.Fields(flags.Organization),
 			OrganizationalUnit: strings.

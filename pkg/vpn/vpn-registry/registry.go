@@ -199,6 +199,17 @@ A RESTful WWW server and packet exchange.`, "\n\n", flagset)
 
 	args = flagset.Args()
 
+	if err = vpn_sec.ScanConfigFile(); err != nil {
+		return err
+	}
+	if err = vpn_sec.ScanOptionalStateFile(); err != nil {
+		return err
+	}
+	if err = vpn_sec.Configure(); err != nil {
+		return err
+	}
+	vpn_sec.TLSConfig.ClientAuth = tls.RequestClientCert
+
 	if len(reg.Domain) == 0 {
 		return xerrors.Incomplete("domain")
 	}
@@ -207,10 +218,6 @@ A RESTful WWW server and packet exchange.`, "\n\n", flagset)
 	}
 	if !strings.HasPrefix(reg.Domain, ".") {
 		reg.Domain = fmt.Sprint(".", reg.Domain)
-	}
-
-	if err = vpn_sec.ScanConfigAndOptionalStatePEM(); err != nil {
-		return err
 	}
 
 	vpn_id.Me = 0
@@ -230,14 +237,9 @@ A RESTful WWW server and packet exchange.`, "\n\n", flagset)
 	}
 
 	reg.http = &http.Server{
-		Addr:    fmt.Sprint(":", reg.Port),
-		Handler: reg,
-		TLSConfig: &tls.Config{
-			MinVersion:   tls.VersionTLS13,
-			Certificates: vpn_sec.Host.Certs,
-			ClientCAs:    vpn_sec.ClientCAs(),
-			ClientAuth:   tls.RequestClientCert,
-		},
+		Addr:      fmt.Sprint(":", reg.Port),
+		Handler:   reg,
+		TLSConfig: &vpn_sec.TLSConfig,
 		BaseContext: func(net.Listener) context.Context {
 			return ctx
 		},
@@ -382,17 +384,28 @@ func (reg *registry) assertMember(
 	if err := reg.assertPeer0(rsvp); err != nil {
 		return err
 	}
-	peer0 := rsvp.Req.TLS.PeerCertificates[0]
-	for _, c := range vpn_sec.Host.Certs {
-		if peer0.Equal(c.Leaf) {
-			return nil
+	cn := rsvp.Req.TLS.PeerCertificates[0].Subject.CommonName
+	for i, peer := range rsvp.Req.TLS.PeerCertificates {
+		if peer.Subject.CommonName != cn {
+			return fmt.Errorf("name[%d](%s) != name[%d](%s)",
+				i, peer.Subject.CommonName, 0, cn)
 		}
 	}
-	cn := peer0.Subject.CommonName
-	if sub, ok := club[cn]; !ok || !peer0.Equal(sub.Cert) {
-		return xerrors.Label(fs.ErrPermission, cn)
+	for _, peer := range rsvp.Req.TLS.PeerCertificates {
+		for _, c := range vpn_sec.TLSConfig.Certificates {
+			if peer.Equal(c.Leaf) {
+				return nil
+			}
+		}
 	}
-	return nil
+	if sub, ok := club[cn]; ok {
+		for _, peer := range rsvp.Req.TLS.PeerCertificates {
+			if peer.Equal(sub.Cert) {
+				return nil
+			}
+		}
+	}
+	return xerrors.Label(fs.ErrPermission, cn)
 }
 
 func (reg *registry) assertPeer0(rsvp *vpn_rest_rsvp.RSVP) (err error) {
@@ -1471,9 +1484,11 @@ func (reg *registry) shutdown(ctx context.Context) {
 }
 
 // This has an empty response.  The client will retrieve the server cert
-// through its TLS negotiation; then prompt the user to ise as root certificate
+// through its TLS negotiation; then prompt the user to use as root certificate
 // authority.
 func (reg *registry) subscribe(rsvp *vpn_rest_rsvp.RSVP) error {
+	var latest *x509.Certificate
+	var matchedsub bool
 	err := reg.assertVcsMatch(rsvp)
 	if err != nil {
 		return err
@@ -1481,18 +1496,43 @@ func (reg *registry) subscribe(rsvp *vpn_rest_rsvp.RSVP) error {
 	if err = reg.assertPeer0(rsvp); err != nil {
 		return err
 	}
-	c := rsvp.Req.TLS.PeerCertificates[0]
-	cn := c.Subject.CommonName
-	if sub, found := reg.subNamed[cn]; found {
-		if c.Equal(sub.Cert) {
-			err = vpn_rest_errors.AlreadySubscribed(cn)
-		} else {
+	now := time.Now()
+	cn := rsvp.Req.TLS.PeerCertificates[0].Subject.CommonName
+	sub, subscribed := reg.subNamed[cn]
+	for i, c := range rsvp.Req.TLS.PeerCertificates {
+		if c.NotBefore.Compare(now) > 0 {
+			continue
+		}
+		if c.Subject.CommonName != cn {
+			return fmt.Errorf("name[%d](%s) != name[%d](%s)",
+				i, c.Subject.CommonName, 0, cn)
+		}
+		if c.NotAfter.Compare(now) > 0 {
+			latest = c
+		}
+		if subscribed && c.Equal(sub.Cert) {
+			matchedsub = true
+		}
+	}
+	if subscribed {
+		if !matchedsub {
 			err = vpn_rest_errors.NameInUse(cn)
+		} else if sub.Cert.Equal(latest) {
+			err = vpn_rest_errors.AlreadySubscribed(cn)
+		} else if sub.Cert.NotAfter.Compare(latest.NotAfter) < 0 {
+			err = xpem.AppendFile(vpn_sec.StateFile(), &pem.Block{
+				Type:  xpem.BlockTypeCertificate,
+				Bytes: latest.Raw,
+			})
+			if err == nil {
+				sub.Cert = latest
+				fmt.Fprintln(rsvp, "updated certificate")
+			}
 		}
 	} else if i, _ := reg.lookupPending(cn); i >= 0 {
 		err = vpn_rest_errors.AlreadyPendingApproval(cn)
 	} else {
-		reg.pending = append(reg.pending, vpn_sub.New(c))
+		reg.pending = append(reg.pending, vpn_sub.New(latest))
 		fmt.Fprintln(rsvp, "pending approval")
 	}
 	return err

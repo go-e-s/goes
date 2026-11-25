@@ -8,7 +8,6 @@ package vpn_rest_client
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,23 +87,18 @@ func New(reg string) (*Client, error) {
 	if len(cl.Reg.Scheme) == 0 {
 		cl.Reg.Scheme = DefaultRegistryScheme
 	}
-	if err = vpn_sec.ScanConfigPEM(); err != nil {
+	if err = vpn_sec.ScanConfigFile(); err != nil {
 		return nil, err
 	}
-	rootcas, err := vpn_sec.RootCAs()
-	if err != nil {
+	if err = vpn_sec.Configure(); err != nil {
 		return nil, err
-	}
-	tp := http.DefaultTransport.(*http.Transport).Clone()
-	tp.TLSClientConfig = &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: vpn_sec.Host.Certs,
-		RootCAs:      rootcas,
 	}
 	if strings.HasPrefix(cl.Reg.Host, "127.0.0.1") ||
 		strings.HasPrefix(cl.Reg.Host, "localhost") {
-		tp.TLSClientConfig.InsecureSkipVerify = true
+		vpn_sec.TLSConfig.InsecureSkipVerify = true
 	}
+	tp := http.DefaultTransport.(*http.Transport).Clone()
+	tp.TLSClientConfig = &vpn_sec.TLSConfig
 	cl.Client.Transport = tp
 
 	return cl, nil
@@ -117,39 +111,6 @@ func (cl *Client) BufGet() *bytes.Buffer {
 func (cl *Client) BufPut(buf *bytes.Buffer) {
 	buf.Reset()
 	cl.bufpool.Put(buf)
-}
-
-func (cl *Client) CertifyInit() error {
-	return xerrors.FIXME("Client.CertifyInit")
-	/*FIXME
-	rest.bufs.New = func() any { return new(bytes.Buffer) }
-	rest.vcsrev = xprogram.VcsRevision.String()
-
-	if cs, err := cert.ClientCerts(); err != nil {
-		return err
-	} else {
-		rest.crt = cs[0]
-	}
-
-	if err := sig.Init(); err != nil {
-		return err
-	}
-
-	cfg := &tls.Config{
-		MinVersion:         tls.VersionTLS13,
-		InsecureSkipVerify: true,
-		Certificates: []tls.Certificate{
-			{
-				Certificate: [][]byte{rest.crt.Raw},
-				PrivateKey:  sig.Priv,
-			},
-		},
-	}
-	tp := http.DefaultTransport.(*http.Transport).Clone()
-	tp.TLSClientConfig = cfg
-	rest.Client.Transport = tp
-	return nil
-	*/
 }
 
 func (cl *Client) CheckinExchange(ctx context.Context, port uint16) (
