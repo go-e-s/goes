@@ -64,6 +64,7 @@ import (
 	vpn_rest_show "github.com/platinasystems/goes/v2/pkg/vpn/vpn-rest-show"
 	"github.com/platinasystems/goes/v2/pkg/xdg"
 	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/platinasystems/goes/v2/pkg/xpiv"
 )
 
 //go:embed completion.* LICENSE PATENTS
@@ -156,6 +157,7 @@ var feature = goes.Features{
 			}.Feature,
 		}.Select,
 		"pem":     show_pem.Feature,
+		"piv":     xpiv.Show,
 		"systemd": show_systemd.Feature,
 		"uptime": show.QualifiedResult[string]{
 			xos.Uptime,

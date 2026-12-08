@@ -6,8 +6,8 @@ package vpn_sec
 
 import (
 	"crypto"
-	"crypto/ed25519"
-	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -23,26 +23,6 @@ import (
 	"github.com/platinasystems/goes/v2/pkg/xerrors"
 	"github.com/platinasystems/goes/v2/pkg/xpem"
 )
-
-type DecodedCert struct {
-	Headers map[string]string
-	*x509.Certificate
-}
-
-var ConfigCerts, StateCerts []*DecodedCert
-
-type DecodedSig struct {
-	Headers map[string]string
-	crypto.Signer
-	Verifier x509.Certificate
-}
-
-var ConfigSigs, StateSigs []*DecodedSig
-
-var PIV crypto.Signer
-var Sign = func([]byte) ([]byte, error) {
-	return nil, xerrors.Incomplete("signature")
-}
 
 var Flags = struct {
 	PEM string `flag:"pem" usage:"PEM encoded config file containing host private signature and certificate plus any unpublished peer certificates."`
@@ -74,9 +54,16 @@ var ConfigFile = sync.OnceValue(func() string {
 	return ExpandFile(goes.Dir.Config)
 })
 
-var MLDSA_Options mldsa.Options
+var ConfigCerts, StateCerts, Verifiers []*x509.Certificate
+var Signers []crypto.Signer
+
+// Hardware Security Module
+// If non-nil, use in TLS certificate instead of [ConfigFile].
+var HSMCert *x509.Certificate
 
 var SignatureSchemes = []tls.SignatureScheme{
+	tls.PKCS1WithSHA512,
+	tls.ECDSAWithP521AndSHA512,
 	tls.Ed25519,
 	tls.MLDSA44,
 	tls.MLDSA65,
@@ -101,17 +88,18 @@ func Configure() error {
 			continue
 		}
 		if c.Subject.CommonName == Flags.ServerCN {
-			TLSConfig.RootCAs.AddCert(c.Certificate)
+			TLSConfig.RootCAs.AddCert(c)
 		}
-		if c.Subject.CommonName == Flags.ClientCN {
-			for _, sig := range ConfigSigs {
-				if c.IsSameSigner(sig) {
-					TLSConfig.Certificates =
-						append(TLSConfig.Certificates,
-							c.TLSCert(sig.Signer))
+		if HSMCert == nil && c.Subject.CommonName == Flags.ClientCN {
+			for i, signer := range Signers {
+				if IsSameSigner(Verifiers[i], c) {
+					TLSAdd(c, signer)
 					if c.NotAfter.Compare(latest) > 0 {
-						setSign(sig.Signer)
 						latest = c.NotAfter
+						if i > 0 {
+							Signers[i] = Signers[0]
+							Signers[0] = signer
+						}
 					}
 				}
 			}
@@ -119,7 +107,7 @@ func Configure() error {
 			if TLSConfig.ClientCAs == nil {
 				TLSConfig.ClientCAs = x509.NewCertPool()
 			}
-			TLSConfig.ClientCAs.AddCert(c.Certificate)
+			TLSConfig.ClientCAs.AddCert(c)
 		}
 	}
 	if len(StateCerts) > 0 {
@@ -127,7 +115,7 @@ func Configure() error {
 			TLSConfig.ClientCAs = x509.NewCertPool()
 		}
 		for _, c := range StateCerts {
-			TLSConfig.ClientCAs.AddCert(c.Certificate)
+			TLSConfig.ClientCAs.AddCert(c)
 		}
 	}
 	return nil
@@ -156,9 +144,9 @@ func ExpandFile(dir string) string {
 func ScanConfigFile() error {
 	var err error
 	fn := ConfigFile()
-	ConfigCerts, ConfigSigs, err = ScanFile(fn)
+	ConfigCerts, err = ScanFile(fn)
 	if err == nil {
-		if len(ConfigSigs) == 0 {
+		if len(Signers) == 0 {
 			err = xerrors.Unavailable("signature")
 		} else if len(ConfigCerts) == 0 {
 			err = xerrors.Unavailable("certificate")
@@ -170,13 +158,12 @@ func ScanConfigFile() error {
 func ScanOptionalStateFile() error {
 	var err error
 	fn := StateFile()
-	StateCerts, StateSigs, err = ScanFile(fn)
+	StateCerts, err = ScanFile(fn)
 	return xerrors.Label(xerrors.Suppress(err, fs.ErrNotExist), fn)
 }
 
-func ScanFile(fn string) ([]*DecodedCert, []*DecodedSig, error) {
-	var certs []*DecodedCert
-	var sigs []*DecodedSig
+func ScanFile(fn string) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
 	err := xpem.Scan(fn, func(blk *pem.Block) error {
 		switch blk.Type {
 		case xpem.BlockTypeCertificate:
@@ -184,59 +171,55 @@ func ScanFile(fn string) ([]*DecodedCert, []*DecodedSig, error) {
 			if err != nil {
 				return err
 			}
-			certs = append(certs, &DecodedCert{blk.Headers, c})
+			certs = append(certs, c)
 		case xpem.BlockTypePrivateKey:
+			if HSMCert != nil {
+				break
+			}
 			v, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
 			if err != nil {
 				return err
 			}
-			if sig, ok := v.(crypto.Signer); !ok {
+			if signer, ok := v.(crypto.Signer); !ok {
 				return fmt.Errorf("%T: %w",
 					v, xerrors.ErrUnsupported)
 			} else {
-				ds := new(DecodedSig)
-				ds.Headers = blk.Headers
-				ds.Signer = sig
-				ds.Verifier.PublicKey = sig.Public()
-				sigs = append(sigs, ds)
+				Signers = append(Signers, signer)
+				Verifiers = append(Verifiers, &x509.Certificate{
+					PublicKey: signer.Public(),
+				})
 			}
 		}
 		return nil
 	})
-	return certs, sigs, err
+	return certs, err
+}
+
+// Sign [sha512.Sum512] of data with first [Signers].
+func Sign(data []byte) ([]byte, error) {
+	if len(Signers) == 0 {
+		return nil, xerrors.Incomplete("signature")
+	}
+	sum := sha512.Sum512(data)
+	return Signers[0].Sign(rand.Reader, sum[:], crypto.SHA512)
 }
 
 func StateFile() string {
 	return ExpandFile(goes.Dir.State)
 }
 
-func (c *DecodedCert) IsSameSigner(sig *DecodedSig) bool {
-	return sig.Verifier.CheckSignature(c.SignatureAlgorithm,
+func IsSameSigner(v, c *x509.Certificate) bool {
+	return v.CheckSignature(c.SignatureAlgorithm,
 		c.RawTBSCertificate,
 		c.Signature) == nil
 }
 
-func (c *DecodedCert) TLSCert(signer crypto.Signer) tls.Certificate {
-	return tls.Certificate{
+func TLSAdd(c *x509.Certificate, signer crypto.Signer) {
+	TLSConfig.Certificates = append(TLSConfig.Certificates, tls.Certificate{
 		SupportedSignatureAlgorithms: SignatureSchemes,
 
 		Certificate: [][]byte{c.Raw},
 		PrivateKey:  signer,
-		Leaf:        c.Certificate,
-	}
-}
-
-func setSign(signer crypto.Signer) {
-	switch t := signer.(type) {
-	case ed25519.PrivateKey:
-		Sign = func(data []byte) ([]byte, error) {
-			return ed25519.Sign(t, data), nil
-		}
-	case *mldsa.PrivateKey:
-		Sign = func(data []byte) ([]byte, error) {
-			return t.Sign(nil, data, &MLDSA_Options)
-		}
-	default:
-		goes.Trace.Printf("can't sign w/ %T", t)
-	}
+		Leaf:        c,
+	})
 }

@@ -10,6 +10,7 @@ package vpn_guest
 
 import (
 	"context"
+	"crypto"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/mlkem"
@@ -40,6 +41,7 @@ import (
 	"github.com/platinasystems/goes/v2/pkg/xnet/netpdu"
 	"github.com/platinasystems/goes/v2/pkg/xnet/netph"
 	"github.com/platinasystems/goes/v2/pkg/xnet/xnetip"
+	"github.com/platinasystems/goes/v2/pkg/xpiv"
 	"github.com/platinasystems/goes/v2/pkg/xsignal"
 )
 
@@ -66,7 +68,8 @@ var (
 )
 
 type guest struct {
-	TunnelUnit         int    `flag:"t" usage:"Tunnel unit number or $VPN_TUNNEL_UNIT.  Auto selected if negative."`
+	TunnelUnit int `flag:"t" usage:"Tunnel unit number or $VPN_TUNNEL_UNIT.  Auto selected if negative."`
+
 	PreferredExchanges string `flag:"x", usage:"Comma separated list of preferred exchanges or $VPN_EXCHANGES."`
 
 	wg sync.WaitGroup
@@ -145,6 +148,7 @@ func Feature(ctx context.Context, args []string) error {
 	flagset.Struct(g)
 	flagset.Struct(&vpn_msg.Flags)
 	flagset.Struct(&vpn_sec.Flags)
+	flagset.Struct(&xpiv.Flags)
 	flagset.Label = "VPN-GUEST"
 	err = flagset.Parse(args[1:], `
 usage: VPN-GUEST [-flags] <registry-url>
@@ -161,6 +165,20 @@ and tunnel interface.`, "\n\n", flagset)
 	defer goes.Trace.Println("stopped")
 
 	defer g.wg.Wait()
+
+	if xpiv.Flags.IsEnabled {
+		card, err := xpiv.OpenCardNumbered(xpiv.Flags.SN)
+		if err != nil {
+			return err
+		}
+		defer card.Close()
+		cert, signer, err := card.Signature()
+		if err != nil {
+			return err
+		}
+		vpn_sec.HSMCert = cert
+		vpn_sec.Signers = []crypto.Signer{signer}
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 
