@@ -7,7 +7,7 @@ package xnet
 import (
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/integer"
 )
 
 //go:generate textembedder ift_*.txt

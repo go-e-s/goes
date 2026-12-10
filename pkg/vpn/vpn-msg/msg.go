@@ -22,11 +22,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	vpn_label "github.com/platinasystems/goes/v2/pkg/vpn/vpn-label"
-	vpn_sec "github.com/platinasystems/goes/v2/pkg/vpn/vpn-sec"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
-	"github.com/platinasystems/goes/v2/pkg/xnet/netph"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	vpn_label "github.com/go-e-s/goes/v3/pkg/vpn/vpn-label"
+	vpn_sec "github.com/go-e-s/goes/v3/pkg/vpn/vpn-sec"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/xnet/netph"
 )
 
 const (

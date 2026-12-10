@@ -14,12 +14,12 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	vpn_id "github.com/platinasystems/goes/v2/pkg/vpn/vpn-id"
-	vpn_label "github.com/platinasystems/goes/v2/pkg/vpn/vpn-label"
-	vpn_resolve "github.com/platinasystems/goes/v2/pkg/vpn/vpn-resolve"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	vpn_id "github.com/go-e-s/goes/v3/pkg/vpn/vpn-id"
+	vpn_label "github.com/go-e-s/goes/v3/pkg/vpn/vpn-label"
+	vpn_resolve "github.com/go-e-s/goes/v3/pkg/vpn/vpn-resolve"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
 )
 
 const AllZones = 255

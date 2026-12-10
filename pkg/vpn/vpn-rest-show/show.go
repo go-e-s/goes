@@ -9,11 +9,11 @@ import (
 	"context"
 	"os"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	vpn_rest_client "github.com/platinasystems/goes/v2/pkg/vpn/vpn-rest-client"
-	vpn_rest_path "github.com/platinasystems/goes/v2/pkg/vpn/vpn-rest-path"
-	vpn_sec "github.com/platinasystems/goes/v2/pkg/vpn/vpn-sec"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	vpn_rest_client "github.com/go-e-s/goes/v3/pkg/vpn/vpn-rest-client"
+	vpn_rest_path "github.com/go-e-s/goes/v3/pkg/vpn/vpn-rest-path"
+	vpn_sec "github.com/go-e-s/goes/v3/pkg/vpn/vpn-sec"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 type Show string

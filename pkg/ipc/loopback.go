@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/goes"
 )
 
 type Loopback struct {

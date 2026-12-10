@@ -8,8 +8,8 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/platinasystems/goes/v2/pkg/netif"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/netif"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 func (rt *route) lookupGW(ctx context.Context, arg string) (

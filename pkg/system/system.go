@@ -11,9 +11,9 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xexec"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xexec"
 	"golang.org/x/term"
 )
 

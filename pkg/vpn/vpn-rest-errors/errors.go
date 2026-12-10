@@ -11,8 +11,8 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xos"
 )
 
 const RestartExitCode = xos.EX_TEMPFAIL

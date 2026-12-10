@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/coreutils"
-	"github.com/platinasystems/goes/v2/pkg/goes/selection"
-	"github.com/platinasystems/goes/v2/pkg/net/accept"
-	"github.com/platinasystems/goes/v2/pkg/net/foreclose"
-	"github.com/platinasystems/goes/v2/pkg/net/service"
-	"github.com/platinasystems/goes/v2/pkg/os/program"
+	"github.com/go-e-s/goes/v3/pkg/coreutils"
+	"github.com/go-e-s/goes/v3/pkg/goes/selection"
+	"github.com/go-e-s/goes/v3/pkg/net/accept"
+	"github.com/go-e-s/goes/v3/pkg/net/foreclose"
+	"github.com/go-e-s/goes/v3/pkg/net/service"
+	"github.com/go-e-s/goes/v3/pkg/os/program"
 )
 
 func TestIpc(t *testing.T) {

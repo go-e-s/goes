@@ -12,11 +12,11 @@ import (
 	"os"
 	"sync/atomic"
 
-	"github.com/platinasystems/goes/v2/pkg/netlink/iflink"
-	"github.com/platinasystems/goes/v2/pkg/netlink/rtnetlink"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
-	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/go-e-s/goes/v3/pkg/netlink/iflink"
+	"github.com/go-e-s/goes/v3/pkg/netlink/rtnetlink"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/xos"
 	"golang.org/x/sys/unix"
 )
 

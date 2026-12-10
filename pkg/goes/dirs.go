@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/platinasystems/goes/v2/pkg/fhs"
-	"github.com/platinasystems/goes/v2/pkg/program"
-	"github.com/platinasystems/goes/v2/pkg/xdg"
+	"github.com/go-e-s/goes/v3/pkg/fhs"
+	"github.com/go-e-s/goes/v3/pkg/program"
+	"github.com/go-e-s/goes/v3/pkg/xdg"
 )
 
 const PkgSubDir = "goes"

@@ -13,10 +13,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	resolv_conf "github.com/go-e-s/goes/v3/pkg/xnet/resolv-conf"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns"
 )
 
 const DefaultURL = "http://localhost/hello:8080"

@@ -13,7 +13,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/go-e-s/goes/v3/pkg/xos"
 )
 
 const PathListSeparatorString = string(os.PathListSeparator)

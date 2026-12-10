@@ -11,7 +11,7 @@ import (
 	"crypto"
 	"crypto/x509"
 
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 var ErrNoPIV = xerrors.Unavailable("piv")

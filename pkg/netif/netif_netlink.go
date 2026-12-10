@@ -11,13 +11,13 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/platinasystems/goes/v2/pkg/integer"
-	"github.com/platinasystems/goes/v2/pkg/netlink"
-	"github.com/platinasystems/goes/v2/pkg/netlink/ifaddr"
-	"github.com/platinasystems/goes/v2/pkg/netlink/iflink"
-	"github.com/platinasystems/goes/v2/pkg/netlink/rtnetlink"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/netlink"
+	"github.com/go-e-s/goes/v3/pkg/netlink/ifaddr"
+	"github.com/go-e-s/goes/v3/pkg/netlink/iflink"
+	"github.com/go-e-s/goes/v3/pkg/netlink/rtnetlink"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
 )
 
 func List(ctx context.Context) (NetIfs, error) {

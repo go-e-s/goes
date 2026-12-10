@@ -12,7 +12,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/xutf8"
+	"github.com/go-e-s/goes/v3/pkg/xutf8"
 	"golang.org/x/term"
 )
 

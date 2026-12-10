@@ -13,11 +13,11 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/integer"
-	"github.com/platinasystems/goes/v2/pkg/netif"
-	"github.com/platinasystems/goes/v2/pkg/netrt"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/netif"
+	"github.com/go-e-s/goes/v3/pkg/netrt"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
 	"golang.org/x/sys/unix"
 )
 

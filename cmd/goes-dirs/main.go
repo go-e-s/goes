@@ -7,7 +7,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/goes"
 )
 
 func main() {

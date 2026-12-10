@@ -5,8 +5,8 @@
 package main
 
 import (
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	vpn_exchange "github.com/platinasystems/goes/v2/pkg/vpn/vpn-exchange"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	vpn_exchange "github.com/go-e-s/goes/v3/pkg/vpn/vpn-exchange"
 )
 
 func main() { goes.Perform(vpn_exchange.Feature) }

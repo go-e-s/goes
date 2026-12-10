@@ -10,7 +10,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/platinasystems/goes/v2/pkg/xsync"
+	"github.com/go-e-s/goes/v3/pkg/xsync"
 )
 
 const MsgTestMTU = 1500

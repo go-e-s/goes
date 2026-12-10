@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 	"golang.org/x/sys/unix"
 )
 

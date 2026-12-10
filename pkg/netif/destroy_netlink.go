@@ -9,9 +9,9 @@ package netif
 import (
 	"context"
 
-	"github.com/platinasystems/goes/v2/pkg/netlink"
-	"github.com/platinasystems/goes/v2/pkg/netlink/rtnetlink"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/netlink"
+	"github.com/go-e-s/goes/v3/pkg/netlink/rtnetlink"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
 )
 
 func (nif *NetIf) Destroy(ctx context.Context) error {

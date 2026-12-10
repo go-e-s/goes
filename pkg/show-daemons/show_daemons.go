@@ -6,8 +6,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/platinasystems/goes/v2/pkg/daemons"
-	"github.com/platinasystems/goes/v2/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/daemons"
+	"github.com/go-e-s/goes/v3/pkg/goes"
 )
 
 func Feature(ctx context.Context, args []string) error {

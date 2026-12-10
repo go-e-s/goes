@@ -9,8 +9,8 @@ package netrt
 import (
 	"context"
 
-	"github.com/platinasystems/goes/v2/pkg/xnet"
-	"github.com/platinasystems/goes/v2/pkg/xos/sysctl"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/xos/sysctl"
 	"golang.org/x/sys/unix"
 )
 

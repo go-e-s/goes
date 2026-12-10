@@ -12,13 +12,13 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/netif"
-	"github.com/platinasystems/goes/v2/pkg/netrt"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xexec"
-	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/netif"
+	"github.com/go-e-s/goes/v3/pkg/netrt"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xexec"
+	resolv_conf "github.com/go-e-s/goes/v3/pkg/xnet/resolv-conf"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns"
 )
 
 type route struct {

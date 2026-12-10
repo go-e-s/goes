@@ -4,7 +4,7 @@
 
 package netlink
 
-import "github.com/platinasystems/goes/v2/pkg/xnet"
+import "github.com/go-e-s/goes/v3/pkg/xnet"
 
 var (
 	NLMSG_ALIGN = xnet.Align(NLMSG_ALIGNTO).Roundup

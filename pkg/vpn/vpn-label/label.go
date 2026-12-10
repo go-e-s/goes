@@ -8,7 +8,7 @@ package vpn_label
 import (
 	"encoding/binary"
 
-	vpn_id "github.com/platinasystems/goes/v2/pkg/vpn/vpn-id"
+	vpn_id "github.com/go-e-s/goes/v3/pkg/vpn/vpn-id"
 )
 
 const Size = 2 * vpn_id.Size

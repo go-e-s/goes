@@ -12,7 +12,7 @@ import (
 	"os"
 	"unsafe"
 
-	"github.com/platinasystems/goes/v2/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
 	"golang.org/x/sys/unix"
 )
 

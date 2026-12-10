@@ -251,9 +251,9 @@ key handshake for every changed Id.
 [Ed25519]: https://en.wikipedia.org/?title=Ed25519&redirect=no
 [/etc/hosts]: https://en.wikipedia.org/wiki/Hosts_(file)
 [GCM]: https://en.wikipedia.org/wiki/Galois/Counter_Mode
-[goes]: https://github.com/platinasystems/goes/v2/pkg/goes
-[goes command]: https://github.com/platinasystems/goes/v2
-[goes-vpn]: https://github.com/platinasystems/goes/v2/cmd/goes-vpn
+[goes]: https://github.com/go-e-s/goes/v3/pkg/goes
+[goes command]: https://github.com/go-e-s/goes/v3
+[goes-vpn]: https://github.com/go-e-s/goes/v3/cmd/goes-vpn
 [IP]: https://en.wikipedia.org/wiki/Internet_Protocol
 [Multicast]: https://en.wikipedia.org/wiki/Multicast
 [NONCE]: https://en.wikipedia.org/wiki/Nonce

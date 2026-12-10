@@ -6,7 +6,7 @@
 
 package netrt
 
-import "github.com/platinasystems/goes/v2/pkg/netlink"
+import "github.com/go-e-s/goes/v3/pkg/netlink"
 
 type nl struct {
 	seq  uint32

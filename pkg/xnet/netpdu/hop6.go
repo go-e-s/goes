@@ -7,7 +7,7 @@ package netpdu
 import (
 	"fmt"
 
-	"github.com/platinasystems/goes/v2/pkg/xnet/netph"
+	"github.com/go-e-s/goes/v3/pkg/xnet/netph"
 )
 
 type HOP6 []byte

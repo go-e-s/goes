@@ -29,11 +29,11 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/complete"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xmaps"
-	"github.com/platinasystems/goes/v2/pkg/xos"
-	"github.com/platinasystems/goes/v2/pkg/xtext"
+	"github.com/go-e-s/goes/v3/pkg/complete"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xmaps"
+	"github.com/go-e-s/goes/v3/pkg/xos"
+	"github.com/go-e-s/goes/v3/pkg/xtext"
 )
 
 // Each feature returns [xerrors.Usage] and [xerrors.Completions]

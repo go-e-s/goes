@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/xos"
 )
 
 func Feature(ctx context.Context, args []string) error {

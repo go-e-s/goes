@@ -8,7 +8,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/platinasystems/goes/v2/pkg/xcontext"
+	"github.com/go-e-s/goes/v3/pkg/xcontext"
 )
 
 type Function struct {

@@ -16,11 +16,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/clio"
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
+	"github.com/go-e-s/goes/v3/pkg/clio"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	resolv_conf "github.com/go-e-s/goes/v3/pkg/xnet/resolv-conf"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns"
 )
 
 const Help = `

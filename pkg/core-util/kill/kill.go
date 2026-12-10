@@ -16,12 +16,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/complete"
-	"github.com/platinasystems/goes/v2/pkg/daemons"
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xmaps"
-	"github.com/platinasystems/goes/v2/pkg/xtext"
+	"github.com/go-e-s/goes/v3/pkg/complete"
+	"github.com/go-e-s/goes/v3/pkg/daemons"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xmaps"
+	"github.com/go-e-s/goes/v3/pkg/xtext"
 )
 
 var Signals = sync.OnceValue(func() []string {

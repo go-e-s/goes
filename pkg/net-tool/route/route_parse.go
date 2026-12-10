@@ -11,7 +11,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 func (rt *route) parse(ctx context.Context, args []string) (

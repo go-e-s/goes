@@ -19,12 +19,12 @@ import (
 	"strings"
 	"time"
 
-	named_conf "github.com/platinasystems/goes/v2/pkg/bind/named-conf"
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/program"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsdb"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsmessage"
-	"github.com/platinasystems/goes/v2/pkg/xsync"
+	named_conf "github.com/go-e-s/goes/v3/pkg/bind/named-conf"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/program"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns/xdnsdb"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns/xdnsmessage"
+	"github.com/go-e-s/goes/v3/pkg/xsync"
 )
 
 const (

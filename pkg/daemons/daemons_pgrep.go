@@ -16,8 +16,8 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/platinasystems/goes/v2/pkg/program"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/program"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 // PIDs with matching process basename and no associated tty.

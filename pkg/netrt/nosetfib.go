@@ -6,7 +6,7 @@
 
 package netrt
 
-import "github.com/platinasystems/goes/v2/pkg/xerrors"
+import "github.com/go-e-s/goes/v3/pkg/xerrors"
 
 func SetFib[FD ~int](sock FD, fib int) error {
 	return xerrors.ErrUnsupported

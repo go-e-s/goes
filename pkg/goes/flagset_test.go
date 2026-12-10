@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsmessage"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns/xdnsmessage"
 )
 
 func TestFlagSetStruct(t *testing.T) {

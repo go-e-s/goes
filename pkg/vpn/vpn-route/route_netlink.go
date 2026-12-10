@@ -12,12 +12,12 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/platinasystems/goes/v2/pkg/netif"
-	"github.com/platinasystems/goes/v2/pkg/netlink"
-	"github.com/platinasystems/goes/v2/pkg/netlink/rtnetlink"
-	"github.com/platinasystems/goes/v2/pkg/netrt"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/netif"
+	"github.com/go-e-s/goes/v3/pkg/netlink"
+	"github.com/go-e-s/goes/v3/pkg/netlink/rtnetlink"
+	"github.com/go-e-s/goes/v3/pkg/netrt"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
 )
 
 func route(

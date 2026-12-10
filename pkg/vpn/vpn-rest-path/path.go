@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/program"
+	"github.com/go-e-s/goes/v3/pkg/program"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/platinasystems/goes/v2/pkg/kvc"
+	"github.com/go-e-s/goes/v3/pkg/kvc"
 )
 
 func TestAdmins(t *testing.T) {

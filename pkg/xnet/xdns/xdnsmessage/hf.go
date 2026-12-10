@@ -5,7 +5,7 @@
 package xdnsmessage
 
 import (
-	"github.com/platinasystems/goes/v2/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/integer"
 	"golang.org/x/net/dns/dnsmessage"
 )
 

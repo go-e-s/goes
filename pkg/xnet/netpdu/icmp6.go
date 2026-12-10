@@ -10,7 +10,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/xnet/netph"
+	"github.com/go-e-s/goes/v3/pkg/xnet/netph"
 )
 
 type ICMP6 []byte

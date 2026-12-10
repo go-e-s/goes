@@ -13,7 +13,7 @@ import (
 	"bytes"
 	"os"
 
-	"github.com/platinasystems/goes/v2/pkg/xos/sysctl"
+	"github.com/go-e-s/goes/v3/pkg/xos/sysctl"
 )
 
 func CmdLine(proc *os.Process) (string, error) {

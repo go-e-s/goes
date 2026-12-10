@@ -15,10 +15,10 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/platinasystems/goes/v2/pkg/integer"
-	"github.com/platinasystems/goes/v2/pkg/netif"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
-	"github.com/platinasystems/goes/v2/pkg/xos/sysctl"
+	"github.com/go-e-s/goes/v3/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/netif"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/xos/sysctl"
 	"golang.org/x/sys/unix"
 )
 

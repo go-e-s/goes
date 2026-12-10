@@ -10,8 +10,8 @@ import (
 	"io"
 	"os/signal"
 
-	"github.com/platinasystems/goes/v2/pkg/xcontext"
-	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/go-e-s/goes/v3/pkg/xcontext"
+	"github.com/go-e-s/goes/v3/pkg/xos"
 )
 
 func main() {

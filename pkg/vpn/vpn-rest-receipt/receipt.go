@@ -8,7 +8,7 @@ package vpn_rest_recipt
 import (
 	"net/netip"
 
-	vpn_id "github.com/platinasystems/goes/v2/pkg/vpn/vpn-id"
+	vpn_id "github.com/go-e-s/goes/v3/pkg/vpn/vpn-id"
 )
 
 type Guest struct {

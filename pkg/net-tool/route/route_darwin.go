@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/integer"
-	"github.com/platinasystems/goes/v2/pkg/netrt"
+	"github.com/go-e-s/goes/v3/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/netrt"
 	"golang.org/x/sys/unix"
 )
 

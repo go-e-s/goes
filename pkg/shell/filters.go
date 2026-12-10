@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/platinasystems/goes/v2/pkg/xcontext"
+	"github.com/go-e-s/goes/v3/pkg/xcontext"
 )
 
 type And struct{ Left, Right Statement }

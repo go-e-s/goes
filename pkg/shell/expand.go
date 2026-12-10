@@ -17,9 +17,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/platinasystems/goes/v2/pkg/xcontext"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xstrings"
+	"github.com/go-e-s/goes/v3/pkg/xcontext"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xstrings"
 )
 
 func Expand(ctx context.Context, parms Parms, s string, qc rune) (

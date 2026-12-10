@@ -18,12 +18,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/complete"
-	"github.com/platinasystems/goes/v2/pkg/daemons"
-	"github.com/platinasystems/goes/v2/pkg/program"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xexec"
-	"github.com/platinasystems/goes/v2/pkg/xos"
+	"github.com/go-e-s/goes/v3/pkg/complete"
+	"github.com/go-e-s/goes/v3/pkg/daemons"
+	"github.com/go-e-s/goes/v3/pkg/program"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xexec"
+	"github.com/go-e-s/goes/v3/pkg/xos"
 )
 
 const CompleteTag = "-complete"

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	vpn_rest_errors "github.com/platinasystems/goes/v2/pkg/vpn/vpn-rest-errors"
+	vpn_rest_errors "github.com/go-e-s/goes/v3/pkg/vpn/vpn-rest-errors"
 )
 
 type Empty = struct{}

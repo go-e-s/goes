@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/program"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	resolv_conf "github.com/platinasystems/goes/v2/pkg/xnet/resolv-conf"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns"
-	"github.com/platinasystems/goes/v2/pkg/xnet/xdns/xdnsmessage"
+	"github.com/go-e-s/goes/v3/pkg/program"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	resolv_conf "github.com/go-e-s/goes/v3/pkg/xnet/resolv-conf"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns"
+	"github.com/go-e-s/goes/v3/pkg/xnet/xdns/xdnsmessage"
 )
 
 const defaultPort = 53

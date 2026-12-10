@@ -9,7 +9,7 @@ package nettun
 import (
 	"os"
 
-	"github.com/platinasystems/goes/v2/pkg/netif"
+	"github.com/go-e-s/goes/v3/pkg/netif"
 )
 
 const (

@@ -12,7 +12,7 @@ import (
 	"net/netip"
 	"os/exec"
 
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 const ND6_INFINITE_LIFETIME = 0xffffffff

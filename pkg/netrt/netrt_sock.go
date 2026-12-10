@@ -11,8 +11,8 @@ import (
 	"os"
 	"sync/atomic"
 
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xnet"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xnet"
 	"golang.org/x/sys/unix"
 )
 

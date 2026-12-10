@@ -7,7 +7,7 @@
 
 package pty
 
-import "github.com/platinasystems/goes/v2/pkg/xerrors"
+import "github.com/go-e-s/goes/v3/pkg/xerrors"
 
 // pty is only available on Unix systems.
 func Feature(ctx context.Context, args []string) error {

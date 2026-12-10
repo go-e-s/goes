@@ -3,7 +3,7 @@ package ls
 import (
 	"fmt"
 
-	"github.com/platinasystems/goes/v2/pkg/ansi"
+	"github.com/go-e-s/goes/v3/pkg/ansi"
 )
 
 const (

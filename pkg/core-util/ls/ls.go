@@ -18,9 +18,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/complete"
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/xtext"
+	"github.com/go-e-s/goes/v3/pkg/complete"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/xtext"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )

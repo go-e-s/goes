@@ -9,8 +9,8 @@
 package main
 
 import (
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/net-tool/netstat"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/net-tool/netstat"
 )
 
 func main() { goes.Perform(netstat.Feature) }

@@ -26,9 +26,9 @@ import (
 	"strings"
 
 	"github.com/go-piv/piv-go/v2/piv"
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/prompt"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/prompt"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 var ErrNoPIV = errors.New("no PIV cards")

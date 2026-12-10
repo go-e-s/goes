@@ -9,8 +9,8 @@ package netif
 import (
 	"context"
 
-	"github.com/platinasystems/goes/v2/pkg/netlink"
-	"github.com/platinasystems/goes/v2/pkg/netlink/iflink"
+	"github.com/go-e-s/goes/v3/pkg/netlink"
+	"github.com/go-e-s/goes/v3/pkg/netlink/iflink"
 )
 
 func Down(ctx context.Context, ifname string) error {

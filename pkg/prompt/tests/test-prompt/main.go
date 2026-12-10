@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/prompt"
+	"github.com/go-e-s/goes/v3/pkg/prompt"
 )
 
 func main() {

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
-	"github.com/platinasystems/goes/v2/pkg/xexec"
-	"github.com/platinasystems/goes/v2/pkg/xos/sysctl"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/xexec"
+	"github.com/go-e-s/goes/v3/pkg/xos/sysctl"
 )
 
 const (

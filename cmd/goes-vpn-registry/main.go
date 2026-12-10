@@ -5,8 +5,8 @@
 package main
 
 import (
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	vpn_registry "github.com/platinasystems/goes/v2/pkg/vpn/vpn-registry"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	vpn_registry "github.com/go-e-s/goes/v3/pkg/vpn/vpn-registry"
 )
 
 func main() { goes.Perform(vpn_registry.Feature) }

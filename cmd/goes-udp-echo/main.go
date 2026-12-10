@@ -6,8 +6,8 @@
 package main
 
 import (
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	udp_echo "github.com/platinasystems/goes/v2/pkg/net-tool/udp-echo"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	udp_echo "github.com/go-e-s/goes/v3/pkg/net-tool/udp-echo"
 )
 
 func init() { goes.Install(udp_echo.Features) }

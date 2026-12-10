@@ -9,7 +9,7 @@ package netif
 import (
 	"context"
 
-	"github.com/platinasystems/goes/v2/pkg/netioctl"
+	"github.com/go-e-s/goes/v3/pkg/netioctl"
 	"golang.org/x/sys/unix"
 )
 

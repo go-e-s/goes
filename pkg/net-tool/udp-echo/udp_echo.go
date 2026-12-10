@@ -10,8 +10,8 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/xsync"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/xsync"
 )
 
 func Feature(ctx context.Context, args []string) error {

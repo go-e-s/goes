@@ -17,7 +17,7 @@ import (
 	"errors"
 	"testing"
 
-	vpn_label "github.com/platinasystems/goes/v2/pkg/vpn/vpn-label"
+	vpn_label "github.com/go-e-s/goes/v3/pkg/vpn/vpn-label"
 )
 
 func assert(b *testing.B, v any) {

@@ -6,7 +6,7 @@
 
 package netph
 
-import "github.com/platinasystems/goes/v2/pkg/xnet"
+import "github.com/go-e-s/goes/v3/pkg/xnet"
 
 const (
 	TUN_P_IP  = xnet.AF_INET

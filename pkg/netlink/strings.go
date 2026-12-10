@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/platinasystems/goes/v2/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/integer"
 )
 
 //go:embed nlattr_type.txt

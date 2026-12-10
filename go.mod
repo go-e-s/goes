@@ -1,4 +1,4 @@
-module github.com/platinasystems/goes/v2
+module github.com/go-e-s/goes/v3
 
 go 1.27.0
 
@@ -18,6 +18,6 @@ require (
 )
 
 tool (
-	github.com/platinasystems/goes/v2/cmd/apple-container-build
-	github.com/platinasystems/goes/v2/cmd/epoch-ko
+	github.com/go-e-s/goes/v3/cmd/apple-container-build
+	github.com/go-e-s/goes/v3/cmd/epoch-ko
 )

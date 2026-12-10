@@ -7,8 +7,8 @@ package xdnsmessage
 import (
 	"strings"
 
-	"github.com/platinasystems/goes/v2/pkg/integer"
-	"github.com/platinasystems/goes/v2/pkg/xerrors"
+	"github.com/go-e-s/goes/v3/pkg/integer"
+	"github.com/go-e-s/goes/v3/pkg/xerrors"
 )
 
 //go:generate stringer -type Class -trimprefix Class -linecomment

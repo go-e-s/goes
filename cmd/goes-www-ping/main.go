@@ -6,8 +6,8 @@
 package main
 
 import (
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	www_ping "github.com/platinasystems/goes/v2/pkg/net-tool/www-ping"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	www_ping "github.com/go-e-s/goes/v3/pkg/net-tool/www-ping"
 )
 
 func main() { goes.Perform(www_ping.Feature) }

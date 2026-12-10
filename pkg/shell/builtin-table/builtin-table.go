@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/platinasystems/goes/v2/pkg/shell"
-	"github.com/platinasystems/goes/v2/pkg/xmaps"
-	"github.com/platinasystems/goes/v2/pkg/xtext"
+	"github.com/go-e-s/goes/v3/pkg/shell"
+	"github.com/go-e-s/goes/v3/pkg/xmaps"
+	"github.com/go-e-s/goes/v3/pkg/xtext"
 )
 
 func main() {

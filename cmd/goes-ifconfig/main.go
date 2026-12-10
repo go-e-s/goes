@@ -9,8 +9,8 @@
 package main
 
 import (
-	"github.com/platinasystems/goes/v2/pkg/goes"
-	"github.com/platinasystems/goes/v2/pkg/net-tool/ifconfig"
+	"github.com/go-e-s/goes/v3/pkg/goes"
+	"github.com/go-e-s/goes/v3/pkg/net-tool/ifconfig"
 )
 
 func main() { goes.Perform(ifconfig.Feature) }
