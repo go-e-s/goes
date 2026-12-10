@@ -1,5 +1,5 @@
-Package `goes` provides a monolithic program and configuration for embedded
-for Unix systems.
+Package `goes` provides a monolithic program and configuration for
+embedded systems, multi-feature apps, and container images.
 
 *How is this pronounced?*
 
@@ -7,57 +7,87 @@ We prefer "**go e-s**", aka. "**go e**[_mbedded_]**-s**[_ystem_]".
 
 *How is it monlithic?*
 
-The [Live CD image] of Unix distributions are generally an assembly of binary
-packages and base configuration that may also include a guided self installer
-that copies its contents to the target along with other network acquired
-packages. The binary packages are built from interdependent source packages by
+The live image of a Unix distribution is an assembly of binary packages
+and base configuration built from interdependent source packages by
 maintainers.
 
-With `goes`, the package assembly, base configuration, and interdependency
-is handled by `go build`.  The result is a single, thus monolithic, program
-including all of the commands that the maintainer intends to support on the
-target machine.  This may include a guided self installer that, generally,
-doesn't require network install of anything else.
+With `goes`, the package assembly, base configuration, and
+interdependency is handled by `go build`.  The result is a single, thus
+monolithic, program including all of the commands that the maintainer
+intends to support on the target system, app, or container image.
 
-Alternatively, `goes` may run as a self-spawning daemons and interactive sub-
-commands within a minimal base Unix image.
+*Tree*
 
-*What are `goes` machines?*
+The top level [main] initializes a feature tree before
+performing the feature selected by the program args.
 
-Machines are main packages that assemble a root function map before calling
-`pkg/goes.Main()` that selects the mapped function with the program's
-arguments. The top level [main] is the primary example machine with others
-provided in [examples]. Alternatively, the main of an external machine package
-may import the GPL-v2 [LICENSE] packages in [pkg] beginning with [pkg/goes].
+The [cmd] subdirectory contains alternate feature subset mains.
 
-The top-level, primary example program is built with,
+The [pkg] subdirectory contains exported feature packages.
 
+*Build*
+
+- Native or cross
 ```console
-$ [GOOS=<goos>] [GOARCH=<goarch>] go build
+$ [GOOS=<goos>] [GOARCH=<goarch>] go build [./cmd/goes-SUBSET]
 ```
 
-Or build and assemble a minimal, multi-platform container image with,
-
+- [OCI] image
 ```console
-$ ko build [-B] [-L] --platform=all
+$ install -dU [cmd/goes-SUBSET/]kodata ...
+$ go tool epoch-ko [./cmd/goes-SUBSET]
 ```
 
-To run a specific platform,
+- [Apple-container] image
 
+```console
+$ install -dU [cmd/goes-SUBSET/]kodata ...
+$ go tool apple-container-build [./cmd/goes-SUBSET]
+```
+
+All `kodata` is copied to the container's `/ko-data` directory.
+
+*Run*
+
+- Native
+```console
+$ ./goes[-SUBSET] ...
+```
+
+- Docker
 ```console
 $ export DOCKER_DEFAULT_PLATFORM=linux/<goarch>
-$ docker run --rm ko.local/goes ...
+$ docker run --rm --tmpfs /tmp -i -t ko.local/goes[-SUBSET] ...
 ```
 
+- Apple container
+```console
+$ container run --rm --tmpfs /tmp -i -t goes[-SUBSET] ...
+```
+
+*Origin*
+
+Platina Systems started this project in 2015 for a top-of-rack switch.
+Platina made other projects that imported the `goes` framework and
+features to implement control daemons, boot loader, BIOS, and Baseboard
+Management Controller [BMC] that were later adapted for managed servers.
+Platina then added [VPN] server and tunnel features for secure management
+of distributed assets just before it ceased operations in Jan, 2026.
+
+The primary developer, Tom Grennan, continues to maintain this as a
+retirement hobby.
 
 ---
 
-*&copy; 2015-2023 Platina Systems, Inc. All rights reserved.
-Use of this source code is governed by this BSD-style [LICENSE].*
+*&copy; 2015-2025 Platina Systems, Inc. All rights reserved.*
+*&copy; 2026 Tom Grennan. All rights reserved.*
+*Use of this source code is governed by this GPLv2-style [LICENSE].*
 
+[BMC]: https://www.supermicro.com/en/glossary/baseboard-management-controller
 [LICENSE]: ./LICENSE
-[examples]: ./examples
-[main]: ./main.go
+[OCI]: https://opencontainers.org/
+[VPN]: https://en.wikipedia.org/wiki/Virtual_private_network
+[apple-container]: https://github.com/apple/container
+[cmd]: ./cmd
+[main]: ./main_unix.go
 [pkg]: ./pkg
-[pkg/goes]: ./pkg/goes
-[Live CD]: https://en.wikipedia.org/wiki/Live_CD
